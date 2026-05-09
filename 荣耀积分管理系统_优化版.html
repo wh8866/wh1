@@ -1,0 +1,2188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>荣耀积分管理系统 v5.0</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{
+  --bg-mask-opacity: 0.7;
+  --card-opacity: 0.35;
+  --primary-glow: rgba(59, 130, 246, 0.6);
+  --bronze-glow: rgba(150, 90, 60, 0.8);
+  --silver-glow: rgba(192, 192, 192, 0.8);
+  --gold-glow: rgba(255, 215, 0, 0.9);
+  --platinum-glow: rgba(200, 220, 230, 0.8);
+  --diamond-glow: rgba(100, 200, 255, 0.9);
+  --star-glow: rgba(150, 80, 200, 0.9);
+  --king-glow: rgba(255, 100, 100, 0.9);
+  --glory-glow: rgba(255, 215, 0, 1);
+}
+@keyframes shine { 0% { background-position: -200% center; } 100% { background-position: 200% center; } }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@keyframes bounceIn { 0% { transform: scale(0.3); opacity: 0; } 50% { transform: scale(1.05); opacity: 1; } 70% { transform: scale(0.9); } 100% { transform: scale(1); } }
+@keyframes flashLottery { 0% { filter: brightness(1); transform: scale(1); } 50% { filter: brightness(2) drop-shadow(0 0 20px #fff); transform: scale(1.05); } 100% { filter: brightness(1); transform: scale(1); } }
+@keyframes slideInRight { from { transform: translateX(60px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes countUp { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+.smooth-mode * { animation: none !important; transition: none !important; backdrop-filter: none !important; text-shadow: none !important; box-shadow: none !important; }
+.smooth-mode .card-hover:hover { transform: none !important; }
+
+.particle-bg { position: fixed; inset: 0; z-index: -3; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); overflow: hidden; }
+.particle { position: absolute; width: 2px; height: 2px; background: rgba(255,255,255,0.3); border-radius: 50%; animation: float 6s infinite ease-in-out; }
+
+.unlock-modal { position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:9999; display:flex; align-items:center; justify-content:center; padding:10px; }
+.unlock-box { background:rgba(30,41,59,0.95); backdrop-filter:blur(20px); border-radius:20px; max-width:400px; width:100%; padding:30px; border:1px solid rgba(255,255,255,0.1); box-shadow: 0 0 30px rgba(0,0,0,0.7); text-align:center; }
+
+.rank-bronze{ color: #965A3C; text-shadow: 0 0 8px var(--bronze-glow); }
+.rank-silver{ color: #C0C0C0; text-shadow: 0 0 8px var(--silver-glow); }
+.rank-gold{ color: #FFD700; text-shadow: 0 0 8px var(--gold-glow); }
+.rank-platinum{ color: #C8DCE6; text-shadow: 0 0 8px var(--platinum-glow); }
+.rank-diamond{ color: #64C8FF; text-shadow: 0 0 8px var(--diamond-glow); }
+.rank-star{ color: #9650C8; text-shadow: 0 0 8px var(--star-glow); }
+.rank-king{ color: #FF6464; text-shadow: 0 0 8px var(--king-glow); }
+.rank-glory{ color: #FFD700; text-shadow: 0 0 15px var(--glory-glow); background: linear-gradient(90deg, #FFD700, #FFF, #FFD700); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: shine 3s infinite linear; }
+
+.card-hover{ transition: all .3s ease; position: relative; overflow: hidden; }
+.card-hover::before { content: ''; position: absolute; top: 0; left: -100%; width: 100%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent); transition: all 0.6s ease; }
+.card-hover:hover{ transform: translateY(-6px); box-shadow: 0 12px 30px var(--primary-glow); z-index: 10; }
+.card-hover:hover::before { left: 100%; }
+
+.modal-mask{ position:fixed; inset:0; background:rgba(0,0,0,0.9); z-index:999; display:flex; align-items:center; justify-content:center; padding:10px; }
+.modal-box{ background:rgba(30,41,59,0.9); backdrop-filter:blur(20px); border-radius:20px; max-width:560px; width:100%; max-height:90vh; overflow-y:auto; padding:28px; border:1px solid rgba(255,255,255,0.1); box-shadow: 0 0 30px rgba(0,0,0,0.7); }
+
+.bg-mask{ position:fixed; inset:0; z-index:-1; background:rgba(15,23,42,var(--bg-mask-opacity)); transition:background 0.3s ease; }
+.bg-img{ position:fixed; inset:0; z-index:-2; width:100%; height:100%; object-fit:cover; transition:opacity 0.3s ease; display: none; }
+.bg-img.show { display: block; }
+
+.glass-card{ background:rgba(30,41,59,var(--card-opacity)); backdrop-filter:blur(15px); border:1px solid rgba(255,255,255,0.1); border-radius:16px; overflow: hidden; }
+.progress-bar{ height:8px; border-radius:10px; background:rgba(51,65,85,0.6); overflow:hidden; }
+.progress-fill{ height:100%; transition:width 0.4s ease; border-radius:10px; }
+.text-shadow{ text-shadow:0 2px 8px rgba(0,0,0,0.9); }
+
+.glass-btn{ backdrop-filter:blur(12px); border:1px solid rgba(255,255,255,0.1); transition:all 0.2s ease; position: relative; overflow: hidden; }
+.glass-btn::before { content: ''; position: absolute; top: 0; left: -100%; width: 50%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.15), transparent); transition: all 0.5s ease; }
+.glass-btn:hover{ border-color:rgba(255,255,255,0.25); transform:translateY(-2px); }
+.glass-btn:hover::before { left: 150%; }
+
+.stu-checkbox{ position:absolute; top:10px; right:10px; width:22px; height:22px; z-index:10; cursor:pointer; accent-color:#3b82f6; display:none; }
+.batch-mode-active .stu-checkbox{ display:block; }
+.batch-only{ display:none; }
+.batch-mode-active .batch-only{ display:block; }
+
+.hero-search-box{ padding:8px 12px; border-radius:8px; background:rgba(30,41,59,0.7); backdrop-filter:blur(12px); border:1px solid rgba(255,255,255,0.1); color:white; outline:none; transition: all 0.2s ease; }
+.hero-search-box:focus { border-color: rgba(59,130,246,0.5); box-shadow: 0 0 10px rgba(59,130,246,0.3); }
+
+.btn-disabled{ opacity:0.5 !important; cursor:not-allowed !important; pointer-events:none !important; background:#64748b !important; }
+
+.login-container{ height:100vh; display:flex; justify-content:center; align-items:center; position: relative; }
+.login-inner{ background: rgba(255,255,255,0.92); backdrop-filter: blur(20px); padding:40px; border-radius:20px; width:360px; text-align:center; border:1px solid rgba(255,255,255,0.2); box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); animation: bounceIn 0.6s ease-out; color: #1e293b; }
+.login-inner input { background: rgba(241,245,249,0.8) !important; border-color: rgba(226,232,240,0.8) !important; color: #1e293b !important; }
+
+.avatar-tab, .bg-tab, .music-tab{ display:none; }
+.pagination-box{ display:flex; gap:4px; justify-content:center; margin-top:24px; flex-wrap:wrap; }
+.pagination-btn{ padding:8px 14px; border-radius:8px; background:rgba(30,41,59,0.7); border:1px solid rgba(255,255,255,0.1); color:white; cursor:pointer; transition: all 0.2s ease; }
+.pagination-btn.active{ background:#3b82f6; box-shadow: 0 0 10px rgba(59,130,246,0.5); }
+
+.rank-top1 { border: 2px solid var(--gold-glow); box-shadow: 0 0 20px var(--gold-glow); animation: pulse 2s infinite ease-in-out; }
+.rank-top2 { border: 2px solid var(--silver-glow); box-shadow: 0 0 15px var(--silver-glow); }
+.rank-top3 { border: 2px solid var(--bronze-glow); box-shadow: 0 0 15px var(--bronze-glow); }
+
+#toastContainer { position: fixed; top: 20px; right: 20px; z-index: 99999; display: flex; flex-direction: column; gap: 8px; }
+.toast { background: rgba(30,41,59,0.95); border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 12px 20px; color: white; font-size: 14px; backdrop-filter: blur(12px); animation: bounceIn 0.3s ease-out; max-width: 300px; }
+.toast.success { border-left: 4px solid #22c55e; }
+.toast.error { border-left: 4px solid #ef4444; }
+.toast.info { border-left: 4px solid #3b82f6; }
+
+.history-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: 8px; background: rgba(51,65,85,0.4); margin-bottom: 6px; font-size: 13px; }
+.admin-tab-btn { transition: all 0.2s; }
+.admin-tab-btn.active { background: rgba(59,130,246,0.7) !important; }
+
+/* ===== 炫酷抽签 新版全屏样式 ===== */
+#lotteryOverlay {
+  position: fixed; inset: 0;
+  background: radial-gradient(circle at center, rgba(10,15,35,0.97) 0%, rgba(0,0,0,1) 100%);
+  z-index: 99998;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  opacity: 0; transition: opacity 0.5s; pointer-events: none;
+  padding: 20px; gap: 16px;
+}
+#lotteryOverlay.active { opacity: 1; pointer-events: auto; }
+
+.lottery-layout {
+  display: flex; gap: 32px; align-items: flex-start;
+  width: 100%; max-width: 820px;
+  justify-content: center;
+}
+.lottery-card-section { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+
+#lotteryCardContainer {
+  width: 220px; aspect-ratio: 3/4; position: relative;
+  border-radius: 20px; overflow: hidden;
+  border: 4px solid rgba(100,180,255,0.4);
+  box-shadow: 0 0 40px rgba(59,130,246,0.5);
+  transition: all 0.3s;
+}
+#lotteryCardContainer.rank-glory {
+  border-color: gold;
+  box-shadow: 0 0 60px rgba(255,215,0,0.8), 0 0 120px rgba(255,215,0,0.3);
+  animation: flashLottery 0.8s ease-out;
+}
+
+#lotteryHistoryPanel {
+  min-width: 180px; max-width: 220px;
+  background: rgba(30,41,59,0.7);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 16px; padding: 16px;
+  max-height: 360px; overflow-y: auto;
+  flex-shrink: 0;
+}
+.lottery-history-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px; border-radius: 8px;
+  background: rgba(51,65,85,0.5); margin-bottom: 6px;
+  animation: slideInRight 0.3s ease-out;
+}
+
+/* 抽签结果平铺展示区 */
+#lotteryResultBoard {
+  background: rgba(30,41,59,0.95);
+  border: 1px solid rgba(255,215,0,0.4);
+  border-radius: 20px; padding: 20px;
+  margin-bottom: 24px;
+  box-shadow: 0 0 30px rgba(255,215,0,0.15);
+}
+.lottery-result-card {
+  text-align: center;
+  animation: bounceIn 0.5s ease-out;
+}
+.lottery-result-card img {
+  width: 100%; aspect-ratio: 1; object-fit: cover;
+  border-radius: 50%; border: 3px solid gold;
+  box-shadow: 0 0 15px rgba(255,215,0,0.5);
+  margin-bottom: 8px;
+}
+
+/* 抽签轮次徽章 */
+#lotteryRound {
+  font-size: 13px; color: rgba(255,255,255,0.6);
+  text-align: center; margin-top: 4px;
+}
+</style>
+</head>
+<body class="text-white min-h-screen relative">
+
+<script>
+const CONFIG = {
+  VERSION: "5.0.0",
+  SUPABASE_URL: "https://atpjddhpbytcksuubxjj.supabase.co",
+  SUPABASE_KEY:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0cGpkZGhwYnl0Y2tzdXVieGpqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgwNjk1NjEsImV4cCI6MjA5MzY0NTU2MX0.Vn3ojPgRtxt7S91SI0M-d5TwJt5sFOi5iegt9fecPD8",
+  AUTO_LOCK_TIME: 300000,
+  PAGE_SIZE: 20,
+  IMAGE_MAX_SIZE_MB: 5,
+  AUDIO_MAX_SIZE_MB: 10,
+  DEFAULT_MAX_BGS: 5,
+  DEFAULT_MAX_AVATARS: 60,
+  DEFAULT_MAX_AUDIOS: 5
+};
+</script>
+
+<div id="toastContainer"></div>
+<audio id="musicPlayer" style="display:none;"></audio>
+<audio id="lotteryPlayer" style="display:none;"></audio>
+
+<div class="particle-bg" id="particleBg">
+  <div class="particle" style="top:10%;left:10%;animation-delay:0s;"></div>
+  <div class="particle" style="top:20%;left:25%;animation-delay:0.5s;"></div>
+  <div class="particle" style="top:30%;left:70%;animation-delay:1s;"></div>
+  <div class="particle" style="top:40%;left:40%;animation-delay:1.5s;"></div>
+  <div class="particle" style="top:50%;left:85%;animation-delay:2s;"></div>
+</div>
+
+<!-- 系统锁定弹窗 -->
+<div id="unlockModal" class="unlock-modal hidden">
+  <div class="unlock-box">
+    <h2 class="text-2xl font-bold mb-4 rank-glory">系统已锁定</h2>
+    <p class="text-sm text-slate-300 mb-4">请输入登录密码解锁系统</p>
+    <input id="unlockPassword" type="password" placeholder="输入登录密码" class="w-full p-3 mb-4 rounded-lg bg-slate-800/70 border border-slate-700 text-white outline-none">
+    <p id="unlockMsg" class="text-sm text-red-400 mb-4"></p>
+    <button onclick="unlockSystem()" class="w-full p-3 bg-blue-600 rounded-lg font-medium mb-2">解锁</button>
+  </div>
+</div>
+
+<!-- ===== 炫酷抽签 全新全屏层 ===== -->
+<div id="lotteryOverlay">
+  <h2 class="text-4xl font-bold bg-gradient-to-r from-purple-400 via-pink-400 to-red-400 text-transparent bg-clip-text animate-pulse drop-shadow-[0_0_20px_rgba(236,72,153,0.8)]">
+    ⚔️ 命运的抉择
+  </h2>
+
+  <div class="lottery-layout">
+    <!-- 左侧：抽签卡片 -->
+    <div class="lottery-card-section">
+      <div id="lotteryCardContainer">
+        <img id="lotteryImg" src="" class="w-full h-full object-cover">
+        <div class="absolute inset-0 bg-gradient-to-t from-black via-transparent to-transparent"></div>
+        <div class="absolute bottom-0 w-full p-3 text-center">
+          <h3 id="lotteryName" class="text-3xl font-black text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.9)]">???</h3>
+          <p id="lotteryRound">第 1 轮</p>
+        </div>
+      </div>
+
+      <!-- 抽签完成后的操作按钮 -->
+      <div id="lotteryActionBtns" class="flex gap-3 hidden">
+        <button id="lotteryNextBtn" onclick="drawNext()"
+          class="px-6 py-3 bg-blue-600/80 glass-btn rounded-xl font-bold text-lg hover:bg-blue-500">
+          🎲 再抽一个
+        </button>
+        <button id="lotteryFinishBtn" onclick="finishLottery()"
+          class="px-6 py-3 bg-gradient-to-r from-yellow-500 to-orange-500 rounded-xl font-bold text-lg hover:opacity-90">
+          🏆 结束抽签
+        </button>
+      </div>
+    </div>
+
+    <!-- 右侧：本轮抽签记录 -->
+    <div id="lotteryHistoryPanel">
+      <div class="flex items-center gap-2 mb-3">
+        <span class="text-sm font-bold text-yellow-300">📜 本轮记录</span>
+        <span id="lotteryCountBadge" class="bg-yellow-500 text-black text-xs font-bold px-2 py-0.5 rounded-full">0人</span>
+      </div>
+      <div id="lotteryHistoryList">
+        <p class="text-slate-400 text-xs text-center py-4">尚未抽签</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 关闭按钮（不展示结果，直接退出） -->
+  <button onclick="closeLottery()"
+    class="mt-2 px-5 py-2 bg-slate-700/60 glass-btn rounded-lg text-sm text-slate-300 hover:text-white">
+    ✕ 直接关闭
+  </button>
+</div>
+
+<div class="bg-mask"></div>
+<img id="pageBg" class="bg-img" src="" alt="" loading="lazy">
+
+<!-- 登录界面 -->
+<div id="loginBox" class="login-container">
+  <div class="login-inner">
+    <h2 class="text-3xl font-bold mb-8 bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+      荣耀积分管理系统
+    </h2>
+    <input id="email" placeholder="QQ账号" class="w-full p-3 mb-4 rounded-lg border outline-none">
+    <input id="password" type="password" placeholder="密码" class="w-full p-3 mb-6 rounded-lg border outline-none">
+    <div class="flex gap-3 mb-6">
+      <button onclick="login()" class="flex-1 p-3 bg-blue-600 text-white rounded-lg font-medium">进入系统</button>
+      <button onclick="register()" class="flex-1 p-3 bg-green-600 text-white rounded-lg font-medium">创建账号</button>
+    </div>
+    <p id="loginMsg" class="text-sm text-slate-500"></p>
+  </div>
+</div>
+
+<!-- 主应用 -->
+<div id="mainApp" style="display:none">
+<input type="file" id="importFileInput" accept=".json" class="hidden">
+<div class="max-w-7xl mx-auto p-4 relative z-10" id="mainContainer">
+
+  <!-- 班级工具栏（教师专用） -->
+  <div class="teacher-only mb-4">
+    <div class="flex flex-wrap gap-2 mb-2 items-center bg-slate-800/40 p-2 rounded-lg border border-slate-700/50">
+      <span class="text-sm text-slate-300 font-bold ml-2">班级工具：</span>
+      <div id="classTabs" class="flex gap-2 flex-wrap"></div>
+      <button onclick="addClass()" class="px-3 py-1 bg-blue-600/70 glass-btn rounded-lg text-sm op-btn">+ 新增班级</button>
+      <button onclick="renameClass()" class="px-3 py-1 bg-purple-600/70 glass-btn rounded-lg text-sm op-btn">重命名班级</button>
+      <button onclick="deleteClass()" class="px-3 py-1 bg-red-600/70 glass-btn rounded-lg text-sm op-btn">删除班级</button>
+      <button onclick="openSeasonModal()" class="px-3 py-1 bg-yellow-600/70 glass-btn rounded-lg text-sm op-btn">🏆 征战赛季</button>
+      <button onclick="openBgSettingModal()" class="px-3 py-1 bg-indigo-600/70 glass-btn rounded-lg text-sm op-btn">🖼️ 对战地图设置</button>
+      <button onclick="manageGroups()" class="px-3 py-1 bg-teal-600/70 glass-btn rounded-lg text-sm op-btn">👥 战队管理</button>
+    </div>
+  </div>
+
+  <!-- 系统工具栏 -->
+  <div class="flex flex-wrap gap-2 mb-4 items-center bg-slate-800/40 p-2 rounded-lg border border-slate-700/50">
+    <span class="text-sm text-slate-300 font-bold ml-2">系统工具：</span>
+    <button onclick="toggleLock()" class="px-3 py-1 bg-red-600/70 glass-btn rounded-lg text-sm" id="lockBtn">🔒 锁定</button>
+    <button onclick="toggleSmoothMode()" class="px-3 py-1 bg-cyan-600/70 glass-btn rounded-lg text-sm" id="smoothModeBtn">⚡ 流畅模式</button>
+    <button onclick="exportData()" class="px-3 py-1 bg-teal-600/70 glass-btn rounded-lg text-sm op-btn teacher-only">📤 导出数据</button>
+    <button onclick="document.getElementById('importFileInput').click()" class="px-3 py-1 bg-orange-600/70 glass-btn rounded-lg text-sm op-btn teacher-only">📥 导入数据</button>
+    <button id="musicControlBtn" onclick="toggleMusic()" class="px-3 py-1 bg-purple-600/70 glass-btn rounded-lg text-sm">🎵 对局音效</button>
+    <button onclick="startLottery()" class="px-3 py-1 bg-pink-600/70 glass-btn rounded-lg text-sm op-btn teacher-only font-bold">🎲 炫酷抽签</button>
+    <button onclick="openChangePasswordModal()" class="px-3 py-1 bg-orange-600/70 glass-btn rounded-lg text-sm ml-auto op-btn">🔑 修改密码</button>
+    <button onclick="logout()" class="px-3 py-1 bg-red-500/70 glass-btn rounded-lg text-sm">🚪 退出登录</button>
+  </div>
+
+  <!-- 批量操作区（教师专用） -->
+  <div class="teacher-only flex flex-wrap gap-2 mb-4 items-center p-3 glass-card border-blue-500/30">
+    <span class="text-sm text-shadow text-blue-300 font-bold">批量操作区：</span>
+    <button onclick="toggleBatchMode()" class="px-3 py-1 bg-blue-600/70 glass-btn rounded-lg text-sm op-btn" id="batchModeBtn">开启批量操作</button>
+    <button onclick="selectAllStudents()" class="px-3 py-1 bg-yellow-600/70 glass-btn rounded-lg text-sm batch-only op-btn">全选/取消全选</button>
+    <input type="number" id="batchScoreInput" placeholder="输入积分值" min="0" class="px-2 py-1 rounded-lg bg-slate-800/70 glass-btn w-40 text-white batch-only">
+    <button onclick="batchAddScore()" class="px-3 py-1 bg-green-600/70 glass-btn rounded-lg text-sm batch-only op-btn">批量点赞</button>
+    <button onclick="batchMinusScore()" class="px-3 py-1 bg-red-600/70 glass-btn rounded-lg text-sm batch-only op-btn">批量惩戒</button>
+    <button onclick="randomAssignAvatar()" class="px-3 py-1 bg-purple-600/70 glass-btn rounded-lg text-sm ml-2 op-btn">🎲 一键批量随机皮肤</button>
+  </div>
+
+  <!-- 赛季标题（教师专用） -->
+  <div class="teacher-only mb-6 text-center">
+    <h2 id="seasonTitle" class="text-4xl font-bold rank-glory mb-2">S1 初始赛季</h2>
+    <p id="seasonTime" class="text-sm text-slate-200 text-shadow">赛季开启时间：--</p>
+  </div>
+
+  <!-- 导航栏 -->
+  <div class="flex flex-wrap gap-2 mb-6 border-b border-slate-700/50 pb-3">
+    <button onclick="go('hero')" class="nav-btn teacher-only py-2 px-4 bg-blue-600/80 glass-btn rounded-lg font-medium">荣耀天梯</button>
+    <button onclick="go('group')" class="nav-btn teacher-only py-2 px-4 bg-slate-800/50 glass-btn rounded-lg font-medium">战队赛</button>
+    <button onclick="go('shop')" class="nav-btn teacher-only py-2 px-4 bg-slate-800/50 glass-btn rounded-lg font-medium">荣耀商店</button>
+    <button onclick="go('rule')" class="nav-btn teacher-only py-2 px-4 bg-slate-800/50 glass-btn rounded-lg font-medium">积分规则</button>
+    <button onclick="go('student')" class="nav-btn teacher-only py-2 px-4 bg-slate-800/50 glass-btn rounded-lg font-medium">英雄管理</button>
+    <button onclick="go('history')" class="nav-btn teacher-only py-2 px-4 bg-slate-800/50 glass-btn rounded-lg font-medium">📋 积分记录</button>
+    <button onclick="go('avatar')" class="nav-btn teacher-only py-2 px-4 bg-slate-800/50 glass-btn rounded-lg font-medium">皮肤资源库</button>
+    <button onclick="go('music')" class="nav-btn teacher-only py-2 px-4 bg-slate-800/50 glass-btn rounded-lg font-medium">音效资源库</button>
+    <button onclick="go('admin')" id="adminNavBtn" class="nav-btn py-2 px-4 bg-slate-800/50 glass-btn rounded-lg font-medium hidden text-yellow-400 border border-yellow-500/30">系统管理中心</button>
+  </div>
+
+  <!-- ===== 荣耀天梯页面 ===== -->
+  <div id="page-hero" class="page teacher-only">
+
+    <!-- 抽签结果平铺展示区（抽完后显示在这里） -->
+    <div id="lotteryResultBoard" class="hidden mb-6">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-xl font-bold rank-glory">🎊 本轮抽签结果</h3>
+        <button onclick="document.getElementById('lotteryResultBoard').classList.add('hidden')" class="px-3 py-1 bg-slate-700/70 glass-btn rounded-lg text-sm">✕ 关闭</button>
+      </div>
+      <div id="lotteryResultCards" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-4"></div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+      <div class="lg:col-span-2 glass-card p-5">
+        <h3 class="font-bold text-lg mb-4 text-shadow">段位分布统计</h3>
+        <div id="rankDistribution" class="space-y-3"></div>
+      </div>
+      <div class="grid grid-cols-2 gap-4">
+        <div class="glass-card p-4 flex flex-col justify-center items-center card-hover">
+          <p class="text-sm text-slate-300 text-shadow">班级总积分</p>
+          <p id="totalScore" class="text-3xl font-bold text-shadow text-blue-400">0</p>
+        </div>
+        <div class="glass-card p-4 flex flex-col justify-center items-center card-hover">
+          <p class="text-sm text-slate-300 text-shadow">活跃英雄</p>
+          <p id="activeStudents" class="text-3xl font-bold text-shadow text-green-400">0</p>
+        </div>
+        <div class="glass-card p-4 flex flex-col justify-center items-center card-hover">
+          <p class="text-sm text-slate-300 text-shadow">王者段位</p>
+          <p id="kingCount" class="text-3xl font-bold text-shadow text-yellow-400">0</p>
+        </div>
+        <div class="glass-card p-4 flex flex-col justify-center items-center card-hover">
+          <p class="text-sm text-slate-300 text-shadow">班级总人数</p>
+          <p id="totalStudents" class="text-3xl font-bold text-shadow text-purple-400">0</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap gap-3 mb-4">
+      <input id="heroSearchInput" type="text" placeholder="搜索英雄..." class="hero-search-box w-48">
+      <select id="sortBy" class="hero-search-box w-40">
+        <option value="score-desc">积分从高到低</option>
+        <option value="score-asc">积分从低到高</option>
+        <option value="name">按姓名排序</option>
+      </select>
+    </div>
+
+    <div id="heroGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4"></div>
+    <div id="heroPagination" class="pagination-box"></div>
+  </div>
+
+  <!-- ===== 战队赛页面 ===== -->
+  <div id="page-group" class="page hidden teacher-only">
+    <div class="glass-card p-5 mb-6">
+      <h3 class="font-bold text-lg mb-4 text-shadow">战队总积分排名</h3>
+      <div id="groupGrid" class="space-y-4"></div>
+    </div>
+    <div class="glass-card p-5">
+      <h3 class="font-bold text-lg mb-4 text-shadow">战队英雄明细</h3>
+      <div id="groupStudentTable" class="overflow-x-auto"></div>
+    </div>
+  </div>
+
+  <!-- ===== 荣耀商店页面 ===== -->
+  <div id="page-shop" class="page hidden teacher-only">
+    <div class="glass-card p-5 mb-6">
+      <h3 class="font-bold text-lg mb-4 text-shadow">商品管理</h3>
+      <div class="flex flex-wrap gap-3 mb-4">
+        <input id="shopItemName" placeholder="商品名称" class="hero-search-box flex-1">
+        <input id="shopItemScore" type="number" placeholder="所需积分" min="0" class="hero-search-box w-32">
+        <button onclick="addShopItem()" class="px-4 py-2 bg-yellow-600/70 glass-btn rounded-lg op-btn">添加商品</button>
+      </div>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4" id="shopGrid"></div>
+  </div>
+
+  <!-- ===== 积分规则页面 ===== -->
+  <div id="page-rule" class="page hidden teacher-only">
+    <div class="glass-card p-5 mb-6">
+      <h3 class="font-bold text-lg mb-4 text-shadow">点赞规则（加分）</h3>
+      <div class="flex flex-wrap gap-3 mb-4">
+        <input id="addRuleName" placeholder="规则名称" class="hero-search-box flex-1">
+        <input id="addRuleScore" type="number" placeholder="积分值" min="0" class="hero-search-box w-32">
+        <button onclick="addNewRule('add')" class="px-4 py-2 bg-green-600/70 glass-btn rounded-lg op-btn">添加规则</button>
+      </div>
+      <div id="addRules" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+    </div>
+    <div class="glass-card p-5">
+      <h3 class="font-bold text-lg mb-4 text-shadow">惩戒规则（减分）</h3>
+      <div class="flex flex-wrap gap-3 mb-4">
+        <input id="minusRuleName" placeholder="规则名称" class="hero-search-box flex-1">
+        <input id="minusRuleScore" type="number" placeholder="积分值" min="0" class="hero-search-box w-32">
+        <button onclick="addNewRule('minus')" class="px-4 py-2 bg-red-600/70 glass-btn rounded-lg op-btn">添加规则</button>
+      </div>
+      <div id="minusRules" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+    </div>
+  </div>
+
+  <!-- ===== 英雄管理页面 ===== -->
+  <div id="page-student" class="page hidden teacher-only">
+    <div class="glass-card p-5 mb-6">
+      <h3 class="font-bold text-lg mb-4 text-shadow">新增英雄</h3>
+      <div class="flex flex-wrap gap-3">
+        <input id="newStudentName" placeholder="英雄姓名" class="hero-search-box w-40">
+        <select id="newStudentGroup" class="hero-search-box w-40"></select>
+        <button onclick="addStudent()" class="px-4 py-2 bg-blue-600/70 glass-btn rounded-lg op-btn">添加英雄</button>
+      </div>
+    </div>
+    <div class="glass-card p-5 mb-6">
+      <h3 class="font-bold text-lg mb-4 text-shadow">批量导入英雄</h3>
+      <div class="flex flex-wrap gap-3">
+        <textarea id="batchStudentNames" placeholder="输入英雄姓名，一行一个" class="hero-search-box w-full h-24"></textarea>
+        <select id="batchStudentGroup" class="hero-search-box w-40"></select>
+        <button onclick="batchAddStudents()" class="px-4 py-2 bg-green-600/70 glass-btn rounded-lg op-btn">批量导入</button>
+      </div>
+    </div>
+    <div class="glass-card p-5">
+      <h3 class="font-bold text-lg mb-4 text-shadow">英雄列表</h3>
+      <input id="studentSearchInput" type="text" placeholder="搜索英雄..." class="hero-search-box w-48 mb-4">
+      <div class="overflow-x-auto">
+        <table class="w-full">
+          <thead>
+            <tr class="text-left text-slate-300">
+              <th class="pb-2">姓名</th><th class="pb-2">战队</th><th class="pb-2">积分</th><th class="pb-2">操作</th>
+            </tr>
+          </thead>
+          <tbody id="studentTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 积分记录页面 ===== -->
+  <div id="page-history" class="page hidden teacher-only">
+    <div class="glass-card p-5 mb-6">
+      <div class="flex flex-wrap gap-3 items-center mb-4">
+        <h3 class="font-bold text-lg text-shadow">📋 积分操作记录</h3>
+        <input id="historyFilterStudent" type="text" placeholder="输入姓名快速查找..." class="hero-search-box w-48 ml-auto" oninput="renderHistory()">
+        <button onclick="clearHistory()" class="px-3 py-1 bg-red-600/70 glass-btn rounded-lg text-sm op-btn">清空记录</button>
+      </div>
+      <div id="historyList" class="space-y-1 max-h-96 overflow-y-auto"></div>
+      <p id="historyEmpty" class="text-center text-slate-400 py-8 hidden">暂无积分记录</p>
+    </div>
+  </div>
+
+  <!-- ===== 皮肤资源库页面（教师可见）===== -->
+  <div id="page-avatar" class="page hidden teacher-only">
+    <div class="flex gap-2 mb-4">
+      <button onclick="switchAvatarTab('public')" class="px-4 py-2 bg-blue-600/70 glass-btn rounded-lg" id="tab-public">公共皮肤库</button>
+      <button onclick="switchAvatarTab('private')" class="px-4 py-2 bg-slate-800/50 glass-btn rounded-lg" id="tab-private">个人皮肤资源</button>
+    </div>
+
+    <!-- 公共皮肤库 -->
+    <div id="avatar-public" class="avatar-tab">
+      <div class="glass-card p-4 mb-4 border border-blue-500/30">
+        <p class="text-sm text-slate-400">点击皮肤图片可以给英雄分配该皮肤。</p>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3" id="publicAvatarGrid">
+        <p class="text-slate-400 text-sm col-span-full text-center py-6">加载中...</p>
+      </div>
+    </div>
+
+    <!-- 个人皮肤资源 -->
+    <div id="avatar-private" class="avatar-tab hidden">
+      <div class="glass-card p-4 mb-4 border border-blue-500/30">
+        <h3 class="font-bold text-lg mb-3 text-shadow text-blue-300">个人皮肤上传</h3>
+        <p class="text-sm text-slate-400 mb-3" id="avatarUploadHint">已上传 0/60 张</p>
+        <div class="flex items-center gap-3 flex-wrap">
+          <label class="px-4 py-2 bg-blue-600/70 glass-btn rounded-lg cursor-pointer inline-block op-btn hover:bg-blue-500">
+            📁 选择图片文件
+            <input type="file" id="privateAvatarFiles" multiple accept="image/jpeg,image/png" class="hidden" onchange="updateUploadText('privateAvatarFiles', 'privAvatarFileName')">
+          </label>
+          <span id="privAvatarFileName" class="text-sm text-slate-300">未选择文件</span>
+          <button onclick="uploadPrivateAvatars()" class="px-4 py-2 bg-green-600/70 glass-btn rounded-lg op-btn font-bold">确认上传</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3 mt-6" id="privateAvatarGrid">
+        <p class="text-slate-400 text-sm col-span-full text-center py-6">加载中...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 音效资源库页面（教师可见）===== -->
+  <div id="page-music" class="page hidden teacher-only">
+    <div class="flex gap-2 mb-4">
+      <button onclick="switchMusicTab('public')" class="px-4 py-2 bg-blue-600/70 glass-btn rounded-lg" id="music-tab-public">公共音效库</button>
+      <button onclick="switchMusicTab('private')" class="px-4 py-2 bg-slate-800/50 glass-btn rounded-lg" id="music-tab-private">个人音效资源</button>
+    </div>
+
+    <!-- 公共音效库 -->
+    <div id="music-public" class="music-tab">
+      <div class="space-y-3" id="publicMusicGrid">
+        <p class="text-slate-400 text-sm text-center py-6">加载中...</p>
+      </div>
+    </div>
+
+    <!-- 个人音效资源 -->
+    <div id="music-private" class="music-tab hidden">
+      <div class="glass-card p-4 mb-4 border border-blue-500/30">
+        <h3 class="font-bold text-lg mb-3 text-shadow text-blue-300">个人音效上传</h3>
+        <p class="text-sm text-slate-400 mb-3" id="musicUploadHint">已上传 0/5 首</p>
+        <div class="flex items-center gap-3 flex-wrap">
+          <label class="px-4 py-2 bg-blue-600/70 glass-btn rounded-lg cursor-pointer inline-block op-btn hover:bg-blue-500">
+            🎵 选择音乐文件
+            <input type="file" id="privateMusicFiles" accept="audio/mpeg,audio/wav,audio/ogg" class="hidden" onchange="updateUploadText('privateMusicFiles', 'privMusicFileName')">
+          </label>
+          <span id="privMusicFileName" class="text-sm text-slate-300">未选择文件</span>
+          <button onclick="uploadPrivateMusic()" class="px-4 py-2 bg-green-600/70 glass-btn rounded-lg op-btn font-bold">上传音效</button>
+        </div>
+      </div>
+      <div class="space-y-3 mt-6" id="privateMusicGrid">
+        <p class="text-slate-400 text-sm text-center py-6">加载中...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 系统管理中心页面（管理员专用）===== -->
+  <div id="page-admin" class="page hidden admin-only">
+
+    <!-- 系统配置区 -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+      <!-- 全系统默认对战地图 -->
+      <div class="glass-card p-5 border border-indigo-500/50">
+        <h3 class="font-bold text-lg mb-2 text-indigo-300">🖼️ 全系统默认对战地图</h3>
+        <p class="text-sm text-slate-400 mb-3">教师未设置班级地图时自动显示此地图。</p>
+        <div id="adminBgPreview" class="mb-3"></div>
+        <label class="px-4 py-2 bg-indigo-600/70 glass-btn rounded-lg cursor-pointer text-sm inline-block hover:bg-indigo-500">
+          选择默认地图
+          <input type="file" id="adminDefaultBgFile" accept="image/*" class="hidden" onchange="uploadAdminBg()">
+        </label>
+      </div>
+      <!-- 抽签专属音乐 -->
+      <div class="glass-card p-5 border border-pink-500/50">
+        <h3 class="font-bold text-lg mb-2 text-pink-300">🎵 抽签系统专属音乐</h3>
+        <p class="text-sm text-slate-400 mb-3">炫酷抽签环节全校通用 BGM。</p>
+        <div id="adminLotteryStatus" class="text-sm text-slate-400 mb-3 p-2 bg-slate-800/50 rounded-lg">⏳ 检测中...</div>
+        <label class="px-4 py-2 bg-pink-600/70 glass-btn rounded-lg cursor-pointer text-sm inline-block hover:bg-pink-500">
+          设置专属 BGM
+          <input type="file" id="adminLotteryMusicFile" accept="audio/*" class="hidden" onchange="uploadAdminLotteryMusic()">
+        </label>
+      </div>
+    </div>
+
+    <!-- 公共皮肤库管理 -->
+    <div class="glass-card p-5 mb-6 border border-purple-500/30">
+      <div class="flex flex-wrap justify-between items-center mb-4 gap-3">
+        <h3 class="font-bold text-lg text-purple-300">🎨 公共皮肤库管理</h3>
+        <div class="flex items-center gap-3">
+          <label class="px-4 py-2 bg-purple-600/70 glass-btn rounded-lg cursor-pointer text-sm op-btn hover:bg-purple-500">
+            📁 上传公共皮肤
+            <input type="file" id="adminPublicAvatarFiles" multiple accept="image/*" class="hidden" onchange="handleAdminAvatarUpload()">
+          </label>
+          <span id="adminPubAvatarHint" class="text-sm text-slate-300">未选择文件</span>
+        </div>
+      </div>
+      <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2" id="adminPublicAvatarGrid">
+        <p class="text-slate-400 text-sm col-span-full text-center py-6">加载中...</p>
+      </div>
+    </div>
+
+    <!-- 公共音效库管理 -->
+    <div class="glass-card p-5 mb-6 border border-green-500/30">
+      <div class="flex flex-wrap justify-between items-center mb-4 gap-3">
+        <h3 class="font-bold text-lg text-green-300">🎵 公共音效库管理</h3>
+        <div class="flex items-center gap-3">
+          <label class="px-4 py-2 bg-green-600/70 glass-btn rounded-lg cursor-pointer text-sm op-btn hover:bg-green-500">
+            🎵 上传公共音效
+            <input type="file" id="adminPublicMusicFiles" accept="audio/mpeg,audio/wav,audio/ogg" class="hidden" onchange="handleAdminMusicUpload()">
+          </label>
+          <span id="adminPubMusicHint" class="text-sm text-slate-300">未选择文件</span>
+        </div>
+      </div>
+      <div class="space-y-2" id="adminPublicMusicGrid">
+        <p class="text-slate-400 text-sm text-center py-6">加载中...</p>
+      </div>
+    </div>
+
+    <!-- 全局上传配额管理 -->
+    <div class="glass-card p-5 mb-6">
+      <h3 class="font-bold text-lg mb-4 text-shadow">📊 全局上传配额管理</h3>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+        <div>
+          <label class="block mb-2 text-shadow text-sm">个人背景最大数量</label>
+          <input id="defaultBgLimit" type="number" value="5" class="w-full p-3 rounded-lg bg-slate-800/50 glass-btn text-white">
+        </div>
+        <div>
+          <label class="block mb-2 text-shadow text-sm">个人头像最大数量</label>
+          <input id="defaultAvatarLimit" type="number" value="60" class="w-full p-3 rounded-lg bg-slate-800/50 glass-btn text-white">
+        </div>
+        <div>
+          <label class="block mb-2 text-shadow text-sm">个人音乐最大数量</label>
+          <input id="defaultAudioLimit" type="number" value="5" class="w-full p-3 rounded-lg bg-slate-800/50 glass-btn text-white">
+        </div>
+      </div>
+      <button onclick="saveDefaultLimits()" class="px-4 py-2 bg-blue-600/70 glass-btn rounded-lg op-btn font-bold">💾 一键设置为全局默认</button>
+    </div>
+
+    <!-- 账号管理中心 -->
+    <div class="glass-card p-5 mb-6">
+      <h3 class="font-bold text-lg mb-4 text-shadow">👥 账号管理中心</h3>
+
+      <!-- RLS 修复提示（默认折叠） -->
+      <details class="mb-4">
+        <summary class="cursor-pointer text-sm text-yellow-300 hover:text-yellow-200">⚠️ 看不到账号数据？点击查看修复方法</summary>
+        <div class="mt-3 bg-slate-900/80 border border-yellow-500/30 rounded-lg p-4">
+          <p class="text-sm text-slate-300 mb-2">这是 Supabase 行级安全策略（RLS）限制导致的。请在 <strong>Supabase 控制台 → SQL Editor</strong> 中运行以下 SQL 即可修复：</p>
+          <pre class="bg-black/60 p-3 rounded text-xs text-green-300 overflow-x-auto whitespace-pre-wrap">-- 允许管理员查看所有用户资料
+CREATE POLICY IF NOT EXISTS "admin_can_view_all_profiles" ON profiles
+  FOR SELECT USING (
+    (SELECT role FROM profiles WHERE id = auth.uid()) = 'admin'
+  );
+
+-- 允许管理员更新所有用户资料
+CREATE POLICY IF NOT EXISTS "admin_can_update_all_profiles" ON profiles
+  FOR UPDATE USING (
+    (SELECT role FROM profiles WHERE id = auth.uid()) = 'admin'
+  );
+
+-- 允许管理员查看user_data
+CREATE POLICY IF NOT EXISTS "admin_can_view_user_data" ON user_data
+  FOR SELECT USING (
+    (SELECT role FROM profiles WHERE id = auth.uid()) = 'admin'
+  );</pre>
+          <button onclick="renderAdminTabContent()" class="mt-3 px-4 py-2 bg-blue-600/70 glass-btn rounded-lg text-sm">运行后点击此处重试</button>
+        </div>
+      </details>
+
+      <div class="flex gap-2 mb-4 flex-wrap">
+        <button onclick="switchAdminTab('pending')" id="adminTab-pending" class="admin-tab-btn active px-4 py-2 bg-blue-600/70 glass-btn rounded-lg text-sm">
+          待审核 <span id="pendingCount" class="ml-1 bg-red-500 text-white text-xs px-1.5 py-0.5 rounded-full"></span>
+        </button>
+        <button onclick="switchAdminTab('approved')" id="adminTab-approved" class="admin-tab-btn px-4 py-2 bg-slate-800/50 glass-btn rounded-lg text-sm">已审核账号</button>
+        <button onclick="switchAdminTab('disabled')" id="adminTab-disabled" class="admin-tab-btn px-4 py-2 bg-slate-800/50 glass-btn rounded-lg text-sm">已禁用账号</button>
+      </div>
+      <div id="adminTabContent"></div>
+    </div>
+
+  </div><!-- /page-admin -->
+
+</div>
+</div>
+<div id="modalContainer" class="hidden"></div>
+
+<script>
+let supabaseClient;
+let currentUser = null;
+let currentUserRole = 'user';
+let currentUserProfile = null;
+let db = null;
+let currentClassIndex = 0;
+let currentPage = 'hero';
+let currentStuId = null;
+let isLocked = false;
+let lockTimer = null;
+let isBatchMode = false;
+let selectedStudents = new Set();
+let heroCurrentPage = 1;
+let currentAdminTab = 'pending';
+
+// 音乐系统
+let musicPlaylist = [];
+let currentMusicIndex = 0;
+let isMusicPlaying = false;
+
+// 抽签系统
+let lotteryInterval;
+let lotteryResults = [];
+let lotteryDrawCount = 0;
+
+// ===== 工具函数 =====
+function getDefaultAvatar(name) {
+  return 'https://api.dicebear.com/7.x/bottts/svg?seed=' + encodeURIComponent(name || 'hero');
+}
+
+function showToast(msg, type = 'info', duration = 3000) {
+  const container = document.getElementById('toastContainer');
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  toast.textContent = msg;
+  container.appendChild(toast);
+  setTimeout(() => { toast.remove(); }, duration);
+}
+
+function updateUploadText(inputId, spanId) {
+  const files = document.getElementById(inputId)?.files;
+  const span = document.getElementById(spanId);
+  if (!files || !span) return;
+  if (files.length === 0) span.innerText = '未选择文件';
+  else if (files.length === 1) span.innerText = '已选择: ' + files[0].name;
+  else span.innerText = `已选择 ${files.length} 个文件`;
+}
+
+function initParticles() {
+  const bg = document.getElementById('particleBg');
+  for (let i = 0; i < 50; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    p.style.top = Math.random() * 100 + '%';
+    p.style.left = Math.random() * 100 + '%';
+    p.style.animationDelay = Math.random() * 5 + 's';
+    bg.appendChild(p);
+  }
+}
+
+function compressImage(file, callback) {
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const img = new Image();
+    img.onload = function() {
+      const canvas = document.createElement('canvas');
+      let width = img.width, height = img.height;
+      if (width > 1000) { height = height * (1000 / width); width = 1000; }
+      canvas.width = width; canvas.height = height;
+      canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+      callback(canvas.toDataURL('image/jpeg', 0.8));
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+// ===== 初始化 =====
+window.onload = async function() {
+  supabaseClient = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
+    auth: { autoRefreshToken: true, persistSession: true }
+  });
+  initParticles();
+  document.getElementById('musicPlayer').addEventListener('ended', playNextMusic);
+
+  try {
+    const { data: { session } } = await supabaseClient.auth.getSession();
+    if (session) {
+      currentUser = session.user;
+      await loadUserProfile();
+      if (currentUserProfile && currentUserProfile.status === 'disabled') {
+        await supabaseClient.auth.signOut(); showToast('您的账号已被禁用', 'error'); return;
+      }
+      if (currentUserProfile && currentUserProfile.status !== 'approved') {
+        await supabaseClient.auth.signOut(); showToast('您的账号仍在审核中', 'info'); return;
+      }
+      await loadFromCloud();
+      initLoginSuccess();
+    }
+  } catch(err) { console.error("初始化失败:", err); }
+};
+
+// ===== 锁定系统 =====
+function toggleLock() { if (isLocked) openUnlockModal(); else lockSystem(); }
+function lockSystem() {
+  isLocked = true;
+  localStorage.setItem('system_is_locked', 'yes');
+  document.getElementById('lockBtn').innerText = '🔓 解锁';
+  toggleOperateButtons(true);
+  resetLockTimer();
+}
+function unlockSystem() {
+  const password = document.getElementById('unlockPassword').value;
+  const msgEl = document.getElementById('unlockMsg');
+  if (!password) { msgEl.innerText = '请输入密码'; return; }
+  supabaseClient.auth.signInWithPassword({ email: currentUser.email, password }).then(res => {
+    if (res.error) { msgEl.innerText = '密码错误'; return; }
+    isLocked = false;
+    localStorage.removeItem('system_is_locked');
+    document.getElementById('lockBtn').innerText = '🔒 锁定';
+    toggleOperateButtons(false);
+    closeUnlockModal();
+    resetLockTimer();
+  });
+}
+function openUnlockModal() { document.getElementById('unlockModal').classList.remove('hidden'); document.getElementById('unlockPassword').value = ''; document.getElementById('unlockMsg').innerText = ''; }
+function closeUnlockModal() { document.getElementById('unlockModal').classList.add('hidden'); }
+function toggleOperateButtons(disabled) {
+  document.querySelectorAll('.op-btn').forEach(btn => {
+    if (disabled) { btn.classList.add('btn-disabled'); btn.disabled = true; }
+    else { btn.classList.remove('btn-disabled'); btn.disabled = false; }
+  });
+}
+function resetLockTimer() {
+  if (lockTimer) clearTimeout(lockTimer);
+  if (!isLocked && currentUser) lockTimer = setTimeout(() => lockSystem(), CONFIG.AUTO_LOCK_TIME);
+}
+
+// ===== 账号与数据 =====
+async function login() {
+  const input = document.getElementById('email').value.trim();
+  const email = input.includes('@') ? input : input + '@qq.com';
+  const password = document.getElementById('password').value;
+  const msgEl = document.getElementById('loginMsg');
+  if (!input || !password) { msgEl.innerText = '请输入账号密码'; return; }
+  msgEl.innerText = '登录中...';
+  try {
+    const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    currentUser = data.user;
+    await loadUserProfile();
+    if (currentUserProfile.status === 'disabled') { msgEl.innerText = '账号已被禁用'; await supabaseClient.auth.signOut(); currentUser = null; return; }
+    if (currentUserProfile.status !== 'approved') { msgEl.innerText = '账号审核中'; await supabaseClient.auth.signOut(); currentUser = null; return; }
+    currentUserRole = currentUserProfile.role;
+    await loadFromCloud();
+    initLoginSuccess();
+  } catch (err) { msgEl.innerText = '登录失败，检查账号密码'; }
+}
+
+async function register() {
+  const input = document.getElementById('email').value.trim();
+  const email = input.includes('@') ? input : input + '@qq.com';
+  const password = document.getElementById('password').value;
+  const msgEl = document.getElementById('loginMsg');
+  if (!input || !password) { msgEl.innerText = '请输入完整的账号密码'; return; }
+  if (password.length < 6) { msgEl.innerText = '密码至少6位'; return; }
+  msgEl.innerText = '创建中...';
+  try {
+    const { data, error } = await supabaseClient.auth.signUp({ email, password });
+    if (error) throw error;
+    const { count } = await supabaseClient.from('profiles').select('*', { count: 'exact', head: true });
+    const isFirstUser = count === 0;
+    const role = isFirstUser ? 'admin' : 'user';
+    const status = isFirstUser ? 'approved' : 'pending';
+    await supabaseClient.from('profiles').insert({
+      id: data.user.id, email, role, status,
+      max_bgs: CONFIG.DEFAULT_MAX_BGS, max_avatars: CONFIG.DEFAULT_MAX_AVATARS, max_audios: CONFIG.DEFAULT_MAX_AUDIOS
+    });
+    if (isFirstUser) {
+      alert('恭喜！您是系统首位用户，已自动成为系统管理员');
+      currentUser = data.user; currentUserProfile = { role, status }; currentUserRole = role;
+      await loadFromCloud(); initLoginSuccess();
+    } else {
+      alert('账号创建成功！请等待管理员审核通过后登录');
+      await supabaseClient.auth.signOut(); msgEl.innerText = '账号创建成功！请等待管理员审核';
+    }
+  } catch (err) { msgEl.innerText = '创建失败：' + err.message; }
+}
+
+function initLoginSuccess() {
+  document.getElementById('loginBox').style.display = 'none';
+  document.getElementById('mainApp').style.display = 'block';
+
+  if (currentUserRole === 'admin') {
+    document.querySelectorAll('.teacher-only').forEach(el => el.style.display = 'none');
+    document.querySelectorAll('.admin-only').forEach(el => el.style.display = 'block');
+    document.getElementById('adminNavBtn').style.display = 'block';
+    go('admin');
+  } else {
+    document.querySelectorAll('.admin-only').forEach(el => el.style.display = 'none');
+    go('hero');
+  }
+
+  if (localStorage.getItem('system_is_locked') === 'yes') lockSystem();
+  else resetLockTimer();
+  renderAll();
+}
+
+async function loadUserProfile() {
+  const { data } = await supabaseClient.from('profiles').select('*').eq('id', currentUser.id).single();
+  currentUserProfile = data;
+  currentUserRole = data.role;
+}
+
+async function loadFromCloud() {
+  const { data } = await supabaseClient.from('user_data').select('data').eq('user_id', currentUser.id).single();
+  if (data && data.data) {
+    db = data.data;
+    db.classes.forEach(c => {
+      if (!c.scoreHistory) c.scoreHistory = [];
+      if (!c.bgs) c.bgs = [];
+      if (c.students) c.students.forEach(s => { if (!s.exchanges) s.exchanges = []; });
+    });
+  } else {
+    db = {
+      classes: [{
+        name: '默认1班', students: [], groups: [{name: '第一战队'}, {name: '第二战队'}],
+        addRules: [], minusRules: [], shopItems: [], bgs: [],
+        season: {name: 'S1 初始赛季', time: new Date().toLocaleDateString()},
+        bgOpacity: 70, background: '', scoreHistory: []
+      }], currentSeason: 0
+    };
+    await syncData();
+  }
+}
+
+async function syncData() {
+  if (currentUserRole === 'admin') return;
+  const { error } = await supabaseClient.from('user_data').upsert({ user_id: currentUser.id, data: db, updated_at: new Date() }, { onConflict: 'user_id' });
+  if (error) showToast('云端保存失败，请检查数据库权限设置！', 'error');
+}
+
+// ===== 页面导航 =====
+function go(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.add('hidden'));
+  document.querySelectorAll('.nav-btn').forEach(b => {
+    b.classList.remove('bg-blue-600/80', 'border-blue-500/30'); b.classList.add('bg-slate-800/50');
+  });
+  const pageEl = document.getElementById('page-' + page);
+  if (pageEl) pageEl.classList.remove('hidden');
+  const activeBtn = document.querySelector(`button[onclick="go('${page}')"]`);
+  if (activeBtn) { activeBtn.classList.remove('bg-slate-800/50'); activeBtn.classList.add('bg-blue-600/80'); }
+  currentPage = page;
+  resetLockTimer();
+
+  if (page === 'admin') loadAdminPage();
+  if (page === 'history') renderHistory();
+  if (page === 'avatar') {
+    switchAvatarTab('public');
+    loadPublicAvatars();
+    loadPrivateAvatars();
+    updateAvatarUploadHint();
+  }
+  if (page === 'music') {
+    switchMusicTab('public');
+    loadPublicMusic();
+    loadPrivateMusic();
+    updateMusicUploadHint();
+  }
+}
+
+// ===== 音乐系统 =====
+async function buildMusicPlaylist() {
+  musicPlaylist = [];
+  if (currentUserRole !== 'admin') {
+    const { data: priv } = await supabaseClient.from('private_musics').select('url').eq('user_id', currentUser.id);
+    if (priv && priv.length > 0) musicPlaylist = musicPlaylist.concat(priv.map(m => m.url));
+  }
+  if (musicPlaylist.length === 0) {
+    const { data: pub } = await supabaseClient.from('public_musics').select('url').neq('name', 'SYSTEM_LOTTERY_MUSIC');
+    if (pub && pub.length > 0) musicPlaylist = musicPlaylist.concat(pub.map(m => m.url));
+  }
+}
+
+async function toggleMusic() {
+  const player = document.getElementById('musicPlayer');
+  const btn = document.getElementById('musicControlBtn');
+  if (isMusicPlaying) {
+    player.pause(); isMusicPlaying = false; btn.innerHTML = '🎵 对局音效';
+  } else {
+    if (musicPlaylist.length === 0) await buildMusicPlaylist();
+    if (musicPlaylist.length > 0) {
+      player.src = musicPlaylist[currentMusicIndex];
+      player.play(); isMusicPlaying = true; btn.innerHTML = '⏸️ 暂停音效';
+      showToast(`▶️ 对局音效已开启 (共 ${musicPlaylist.length} 首循环)`, 'success');
+    } else {
+      showToast('没有任何音效资源，请先到资源库上传！', 'error');
+    }
+  }
+}
+
+function playNextMusic() {
+  if (musicPlaylist.length <= 1) {
+    document.getElementById('musicPlayer').currentTime = 0;
+    document.getElementById('musicPlayer').play();
+  } else {
+    currentMusicIndex = (currentMusicIndex + 1) % musicPlaylist.length;
+    const player = document.getElementById('musicPlayer');
+    player.src = musicPlaylist[currentMusicIndex];
+    player.play();
+  }
+}
+
+function playSingleMusic(url, name) {
+  const player = document.getElementById('musicPlayer');
+  player.src = url; player.play(); isMusicPlaying = true;
+  document.getElementById('musicControlBtn').innerHTML = '⏸️ 暂停音效';
+  showToast(`▶️ 正在试听：${name}`, 'success');
+}
+
+function switchMusicTab(tab) {
+  document.querySelectorAll('.music-tab').forEach(t => t.classList.add('hidden'));
+  document.querySelectorAll('[id^="music-tab-"]').forEach(btn => {
+    btn.classList.remove('bg-blue-600/70'); btn.classList.add('bg-slate-800/50');
+  });
+  document.getElementById('music-' + tab)?.classList.remove('hidden');
+  const tabBtn = document.getElementById('music-tab-' + tab);
+  if (tabBtn) { tabBtn.classList.remove('bg-slate-800/50'); tabBtn.classList.add('bg-blue-600/70'); }
+}
+
+function switchAvatarTab(tab) {
+  document.querySelectorAll('.avatar-tab').forEach(t => t.classList.add('hidden'));
+  document.querySelectorAll('[id^="tab-"]').forEach(btn => {
+    btn.classList.remove('bg-blue-600/70'); btn.classList.add('bg-slate-800/50');
+  });
+  document.getElementById('avatar-' + tab)?.classList.remove('hidden');
+  const tabBtn = document.getElementById('tab-' + tab);
+  if (tabBtn) { tabBtn.classList.remove('bg-slate-800/50'); tabBtn.classList.add('bg-blue-600/70'); }
+}
+
+async function updateAvatarUploadHint() {
+  if (!currentUserProfile || currentUserRole === 'admin') return;
+  const max = currentUserProfile.max_avatars || CONFIG.DEFAULT_MAX_AVATARS;
+  const { count } = await supabaseClient.from('private_avatars').select('*', { count: 'exact', head: true }).eq('user_id', currentUser.id);
+  const el = document.getElementById('avatarUploadHint');
+  if (el) el.innerText = `已上传 ${count || 0}/${max} 张，剩余 ${max - (count || 0)} 张可上传`;
+}
+
+async function updateMusicUploadHint() {
+  if (!currentUserProfile || currentUserRole === 'admin') return;
+  const max = currentUserProfile.max_audios || CONFIG.DEFAULT_MAX_AUDIOS;
+  const { count } = await supabaseClient.from('private_musics').select('*', { count: 'exact', head: true }).eq('user_id', currentUser.id);
+  const el = document.getElementById('musicUploadHint');
+  if (el) el.innerText = `已上传 ${count || 0}/${max} 首，剩余 ${max - (count || 0)} 首可上传`;
+}
+
+// ===== 资源加载与上传 =====
+async function loadPublicAvatars() {
+  const { data } = await supabaseClient.from('public_avatars').select('*').neq('name', 'SYSTEM_DEFAULT_BG').eq('status', 'approved').order('created_at', { ascending: false });
+  const grid = document.getElementById('publicAvatarGrid');
+  if (!grid) return;
+  if (!data || data.length === 0) { grid.innerHTML = '<p class="text-slate-400 text-sm col-span-full text-center py-6">暂无公共皮肤</p>'; return; }
+  grid.innerHTML = data.map(a => `
+    <div class="glass-card rounded p-1 relative group">
+      <img src="${a.url}" class="w-full aspect-square object-cover rounded cursor-pointer transition-transform hover:scale-105" onclick="assignStudentAvatar('${a.url}')" loading="lazy" title="点击分配给英雄">
+    </div>
+  `).join('');
+}
+
+async function loadPrivateAvatars() {
+  const { data } = await supabaseClient.from('private_avatars').select('*').eq('user_id', currentUser.id).order('created_at', { ascending: false });
+  const grid = document.getElementById('privateAvatarGrid');
+  if (!grid) return;
+  if (!data || data.length === 0) { grid.innerHTML = '<p class="text-slate-400 text-sm col-span-full text-center py-6">暂无个人皮肤，请上传</p>'; return; }
+  grid.innerHTML = data.map(a => `
+    <div class="glass-card rounded p-1 relative group">
+      <img src="${a.url}" class="w-full aspect-square object-cover rounded cursor-pointer transition-transform hover:scale-105" onclick="assignStudentAvatar('${a.url}')" loading="lazy">
+      <button onclick="deletePrivateAvatar(${a.id})" class="absolute inset-0 bg-red-600/80 rounded opacity-0 group-hover:opacity-100 transition-opacity text-sm font-bold op-btn">🗑️</button>
+    </div>
+  `).join('');
+  updateAvatarUploadHint();
+}
+
+async function uploadPrivateAvatars() {
+  const files = document.getElementById('privateAvatarFiles').files;
+  if (files.length === 0) return showToast('请先选择图片', 'error');
+  const max = currentUserProfile.max_avatars || CONFIG.DEFAULT_MAX_AVATARS;
+  const { count } = await supabaseClient.from('private_avatars').select('*', { count: 'exact', head: true }).eq('user_id', currentUser.id);
+  if ((count || 0) + files.length > max) return showToast(`最多只能上传${max}张皮肤，已超出限制`, 'error');
+  let ok = 0;
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i]; if (!f.type.startsWith('image/')) continue;
+    compressImage(f, async base64 => {
+      await supabaseClient.from('private_avatars').insert({ user_id: currentUser.id, name: f.name, url: base64, status: 'approved' });
+      ok++;
+      if (ok === files.length) {
+        loadPrivateAvatars(); showToast(`个人皮肤上传成功，共${ok}张`, 'success');
+        document.getElementById('privateAvatarFiles').value = '';
+        document.getElementById('privAvatarFileName').innerText = '未选择文件';
+      }
+    });
+  }
+}
+
+async function loadPublicMusic() {
+  const { data } = await supabaseClient.from('public_musics').select('*').neq('name', 'SYSTEM_LOTTERY_MUSIC').order('created_at', { ascending: false });
+  const grid = document.getElementById('publicMusicGrid');
+  if (!grid) return;
+  if (!data || data.length === 0) { grid.innerHTML = '<p class="text-slate-400 text-sm text-center py-6">暂无公共音效</p>'; return; }
+  grid.innerHTML = data.map(m => `
+    <div class="flex justify-between items-center p-3 bg-slate-800/50 glass-btn rounded-lg">
+      <span class="text-shadow text-sm">🎵 ${m.name}</span>
+      <button onclick="playSingleMusic('${m.url}','${m.name}')" class="px-3 py-1 bg-green-600/70 glass-btn rounded-lg text-sm">▶ 播放</button>
+    </div>
+  `).join('');
+}
+
+async function loadPrivateMusic() {
+  const { data } = await supabaseClient.from('private_musics').select('*').eq('user_id', currentUser.id).order('created_at', { ascending: false });
+  const grid = document.getElementById('privateMusicGrid');
+  if (!grid) return;
+  if (!data || data.length === 0) { grid.innerHTML = '<p class="text-slate-400 text-sm text-center py-6">暂无个人音效，请上传</p>'; return; }
+  grid.innerHTML = data.map(m => `
+    <div class="flex justify-between items-center p-3 bg-slate-800/50 glass-btn rounded-lg">
+      <span class="text-shadow text-sm">🎵 ${m.name}</span>
+      <div class="flex gap-2">
+        <button onclick="playSingleMusic('${m.url}','${m.name}')" class="px-3 py-1 bg-green-600/70 glass-btn rounded-lg text-sm">▶ 播放</button>
+        <button onclick="deletePrivateMusic(${m.id})" class="px-3 py-1 bg-red-600/70 glass-btn rounded-lg text-sm op-btn">删除</button>
+      </div>
+    </div>
+  `).join('');
+  updateMusicUploadHint();
+}
+
+async function uploadPrivateMusic() {
+  const file = document.getElementById('privateMusicFiles').files[0];
+  if (!file) return showToast('请先选择音乐文件', 'error');
+  if (file.size > CONFIG.AUDIO_MAX_SIZE_MB * 1024 * 1024) return showToast(`音乐文件不能超过${CONFIG.AUDIO_MAX_SIZE_MB}MB`, 'error');
+  const max = currentUserProfile.max_audios || CONFIG.DEFAULT_MAX_AUDIOS;
+  const { count } = await supabaseClient.from('private_musics').select('*', { count: 'exact', head: true }).eq('user_id', currentUser.id);
+  if ((count || 0) >= max) return showToast(`最多只能上传${max}首音乐`, 'error');
+  const reader = new FileReader();
+  reader.onload = async function(e) {
+    await supabaseClient.from('private_musics').insert({ user_id: currentUser.id, name: file.name, url: e.target.result });
+    loadPrivateMusic(); musicPlaylist = [];
+    showToast('个人音效上传成功', 'success');
+    document.getElementById('privateMusicFiles').value = '';
+    document.getElementById('privMusicFileName').innerText = '未选择文件';
+  };
+  reader.readAsDataURL(file);
+}
+
+async function deletePrivateAvatar(id) { if (!confirm('确定删除吗？')) return; await supabaseClient.from('private_avatars').delete().eq('id', id); loadPrivateAvatars(); }
+async function deletePrivateMusic(id) { if (!confirm('确定删除吗？')) return; await supabaseClient.from('private_musics').delete().eq('id', id); loadPrivateMusic(); }
+
+// ===== 管理员功能 =====
+async function loadAdminPage() {
+  switchAdminTab(currentAdminTab);
+  loadAdminPublicAvatars();
+  loadAdminPublicMusic();
+  loadAdminBgStatus();
+  loadAdminLotteryStatus();
+}
+
+// 修复：switchAdminTab 函数之前缺失，现已补全
+function switchAdminTab(tab) {
+  currentAdminTab = tab;
+  document.querySelectorAll('.admin-tab-btn').forEach(btn => {
+    btn.classList.remove('active', 'bg-blue-600/70');
+    btn.classList.add('bg-slate-800/50');
+  });
+  const activeBtn = document.getElementById('adminTab-' + tab);
+  if (activeBtn) {
+    activeBtn.classList.add('active', 'bg-blue-600/70');
+    activeBtn.classList.remove('bg-slate-800/50');
+  }
+  renderAdminTabContent();
+}
+
+async function loadAdminBgStatus() {
+  const { data } = await supabaseClient.from('public_avatars').select('url').eq('name', 'SYSTEM_DEFAULT_BG').limit(1);
+  const preview = document.getElementById('adminBgPreview');
+  if (!preview) return;
+  if (data && data.length > 0) {
+    preview.innerHTML = `<img src="${data[0].url}" class="w-full h-20 object-cover rounded mb-1 border border-indigo-400/50" loading="lazy"><p class="text-xs text-green-400">✅ 已设置</p>`;
+  } else {
+    preview.innerHTML = '<p class="text-xs text-slate-400">未设置</p>';
+  }
+}
+
+async function loadAdminLotteryStatus() {
+  const { data } = await supabaseClient.from('public_musics').select('name').eq('name', 'SYSTEM_LOTTERY_MUSIC').limit(1);
+  const el = document.getElementById('adminLotteryStatus');
+  if (el) el.textContent = (data && data.length > 0) ? '✅ 已设置专属 BGM' : '⚠️ 未设置（抽签将无音乐）';
+}
+
+async function loadAdminPublicAvatars() {
+  const { data } = await supabaseClient.from('public_avatars').select('*').neq('name', 'SYSTEM_DEFAULT_BG').eq('status', 'approved').order('created_at', { ascending: false });
+  const grid = document.getElementById('adminPublicAvatarGrid');
+  if (!grid) return;
+  if (!data || data.length === 0) { grid.innerHTML = '<p class="text-slate-400 text-sm col-span-full text-center py-6">暂无公共皮肤，点击上传</p>'; return; }
+  grid.innerHTML = data.map(a => `
+    <div class="relative group aspect-square">
+      <img src="${a.url}" class="w-full h-full object-cover rounded-lg" loading="lazy">
+      <button onclick="deletePublicAvatarAdmin(${a.id})" class="absolute inset-0 bg-red-600/80 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity text-sm font-bold op-btn">🗑️ 删除</button>
+    </div>
+  `).join('');
+}
+
+async function loadAdminPublicMusic() {
+  const { data } = await supabaseClient.from('public_musics').select('*').neq('name', 'SYSTEM_LOTTERY_MUSIC').order('created_at', { ascending: false });
+  const grid = document.getElementById('adminPublicMusicGrid');
+  if (!grid) return;
+  if (!data || data.length === 0) { grid.innerHTML = '<p class="text-slate-400 text-sm text-center py-6">暂无公共音效，点击上传</p>'; return; }
+  grid.innerHTML = data.map(m => `
+    <div class="flex justify-between items-center p-3 bg-slate-800/50 glass-btn rounded-lg">
+      <span class="text-shadow text-sm">🎵 ${m.name}</span>
+      <div class="flex gap-2">
+        <button onclick="playSingleMusic('${m.url}','${m.name}')" class="px-3 py-1 bg-green-600/70 glass-btn rounded text-sm">▶ 播放</button>
+        <button onclick="deletePublicMusicAdmin(${m.id})" class="px-3 py-1 bg-red-600/70 glass-btn rounded text-sm op-btn">删除</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function handleAdminAvatarUpload() {
+  const files = document.getElementById('adminPublicAvatarFiles').files;
+  updateUploadText('adminPublicAvatarFiles', 'adminPubAvatarHint');
+  if (!files || files.length === 0) return;
+  let ok = 0;
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i]; if (!f.type.startsWith('image/')) { ok++; continue; }
+    compressImage(f, async base64 => {
+      await supabaseClient.from('public_avatars').insert({ name: f.name, url: base64, status: 'approved' });
+      ok++;
+      if (ok === files.length) {
+        loadAdminPublicAvatars(); loadPublicAvatars();
+        showToast('公共皮肤上传成功', 'success');
+        document.getElementById('adminPublicAvatarFiles').value = '';
+        document.getElementById('adminPubAvatarHint').innerText = '未选择文件';
+      }
+    });
+  }
+}
+
+function handleAdminMusicUpload() {
+  const file = document.getElementById('adminPublicMusicFiles').files[0];
+  updateUploadText('adminPublicMusicFiles', 'adminPubMusicHint');
+  if (!file) return;
+  if (file.size > CONFIG.AUDIO_MAX_SIZE_MB * 1024 * 1024) return showToast(`文件不能超过${CONFIG.AUDIO_MAX_SIZE_MB}MB`, 'error');
+  const reader = new FileReader();
+  reader.onload = async function(e) {
+    await supabaseClient.from('public_musics').insert({ name: file.name, url: e.target.result });
+    loadAdminPublicMusic(); loadPublicMusic();
+    musicPlaylist = [];
+    showToast('公共音效上传成功', 'success');
+    document.getElementById('adminPublicMusicFiles').value = '';
+    document.getElementById('adminPubMusicHint').innerText = '未选择文件';
+  };
+  reader.readAsDataURL(file);
+}
+
+async function deletePublicAvatarAdmin(id) {
+  if (!confirm('确定删除此公共皮肤吗？')) return;
+  await supabaseClient.from('public_avatars').delete().eq('id', id);
+  loadAdminPublicAvatars(); loadPublicAvatars();
+  showToast('已删除', 'info');
+}
+
+async function deletePublicMusicAdmin(id) {
+  if (!confirm('确定删除此音效吗？')) return;
+  await supabaseClient.from('public_musics').delete().eq('id', id);
+  loadAdminPublicMusic(); loadPublicMusic();
+  musicPlaylist = [];
+  showToast('已删除', 'info');
+}
+
+async function renderAdminTabContent() {
+  const container = document.getElementById('adminTabContent');
+  if (!container) return;
+  container.innerHTML = '<p class="text-slate-400 text-center py-4">加载中...</p>';
+  try {
+    let q = supabaseClient.from('profiles').select('*');
+    if (currentAdminTab === 'pending') q = q.eq('status', 'pending');
+    if (currentAdminTab === 'approved') q = q.eq('status', 'approved');
+    if (currentAdminTab === 'disabled') q = q.eq('status', 'disabled');
+    const { data, error } = await q;
+
+    if (error) {
+      container.innerHTML = `
+        <div class="bg-red-900/30 border border-red-500/50 p-4 rounded-lg">
+          <p class="font-bold text-red-300 mb-2">⚠️ 无法加载账号数据（RLS 权限不足）</p>
+          <p class="text-sm text-slate-300">请展开上方的"看不到账号数据？"说明，在 Supabase 运行修复 SQL 后重试。</p>
+          <button onclick="renderAdminTabContent()" class="mt-3 px-4 py-2 bg-blue-600/70 glass-btn rounded-lg text-sm">🔄 重试</button>
+        </div>`;
+      return;
+    }
+
+    if (!data || data.length === 0) { container.innerHTML = '<p class="text-slate-400 text-center py-4">暂无数据</p>'; return; }
+
+    if (currentAdminTab === 'pending') {
+      document.getElementById('pendingCount').textContent = data.length || '';
+      container.innerHTML = data.map(u => `
+        <div class="flex justify-between items-center p-3 bg-slate-800/50 glass-btn rounded-lg mb-2">
+          <span class="text-sm">${u.email}</span>
+          <div class="flex gap-2">
+            <button onclick="updateUserStatus('${u.id}', 'approved')" class="px-3 py-1 bg-green-600/70 rounded-lg text-sm op-btn">✅ 批准</button>
+            <button onclick="updateUserStatus('${u.id}', 'rejected')" class="px-3 py-1 bg-red-600/70 rounded-lg text-sm op-btn">✕ 拒绝</button>
+          </div>
+        </div>`).join('');
+    } else if (currentAdminTab === 'approved') {
+      container.innerHTML = data.map(u => `
+        <div class="flex justify-between items-center p-3 bg-slate-800/50 glass-btn rounded-lg mb-2">
+          <span class="text-sm">${u.email} <span class="text-xs text-slate-400">${u.role === 'admin' ? '(管理员)' : '(教师)'}</span></span>
+          <div>
+            ${u.role !== 'admin' ? `<button onclick="updateUserStatus('${u.id}', 'disabled')" class="px-3 py-1 bg-yellow-600/70 rounded-lg text-sm op-btn">禁用</button>` : ''}
+          </div>
+        </div>`).join('');
+    } else {
+      container.innerHTML = data.map(u => `
+        <div class="flex justify-between items-center p-3 bg-slate-800/50 glass-btn rounded-lg mb-2">
+          <span class="text-sm text-slate-500">${u.email}</span>
+          <button onclick="updateUserStatus('${u.id}', 'approved')" class="px-3 py-1 bg-green-600/70 rounded-lg text-sm op-btn">恢复</button>
+        </div>`).join('');
+    }
+  } catch(e) {
+    container.innerHTML = '<p class="text-red-400 text-center py-4">加载出错: ' + e.message + '</p>';
+  }
+}
+
+async function updateUserStatus(userId, status) {
+  const { error } = await supabaseClient.from('profiles').update({ status }).eq('id', userId);
+  if (error) { showToast('状态更新失败', 'error'); return; }
+  showToast('操作成功', 'success');
+  renderAdminTabContent();
+}
+
+async function saveDefaultLimits() {
+  const bgLimit = parseInt(document.getElementById('defaultBgLimit').value);
+  const avatarLimit = parseInt(document.getElementById('defaultAvatarLimit').value);
+  const audioLimit = parseInt(document.getElementById('defaultAudioLimit').value);
+  if (bgLimit < 0 || avatarLimit < 0 || audioLimit < 0) { showToast('不能为负数', 'error'); return; }
+  const { error } = await supabaseClient.from('profiles').update({ max_bgs: bgLimit, max_avatars: avatarLimit, max_audios: audioLimit }).neq('role', 'admin');
+  if (error) { showToast('更新失败，请检查 RLS 权限', 'error'); return; }
+  showToast('✅ 全局配额已更新', 'success');
+}
+
+async function uploadAdminBg() {
+  const file = document.getElementById('adminDefaultBgFile').files[0];
+  if (!file) return;
+  compressImage(file, async base64 => {
+    await supabaseClient.from('public_avatars').delete().eq('name', 'SYSTEM_DEFAULT_BG');
+    await supabaseClient.from('public_avatars').insert({ name: 'SYSTEM_DEFAULT_BG', url: base64, status: 'approved' });
+    showToast('✅ 全系统默认战场地图已更新', 'success');
+    document.getElementById('adminDefaultBgFile').value = '';
+    loadAdminBgStatus();
+    renderBg();
+  });
+}
+
+async function uploadAdminLotteryMusic() {
+  const file = document.getElementById('adminLotteryMusicFile').files[0];
+  if (!file) return;
+  if (file.size > CONFIG.AUDIO_MAX_SIZE_MB * 1024 * 1024) return showToast(`文件不能超过${CONFIG.AUDIO_MAX_SIZE_MB}MB`, 'error');
+  const reader = new FileReader();
+  reader.onload = async function(e) {
+    await supabaseClient.from('public_musics').delete().eq('name', 'SYSTEM_LOTTERY_MUSIC');
+    await supabaseClient.from('public_musics').insert({ name: 'SYSTEM_LOTTERY_MUSIC', url: e.target.result });
+    showToast('✅ 抽签专属BGM已更新！', 'success');
+    document.getElementById('adminLotteryMusicFile').value = '';
+    loadAdminLotteryStatus();
+  };
+  reader.readAsDataURL(file);
+}
+
+// ===== 炫酷抽签（全新重构）=====
+async function startLottery() {
+  const c = getCurrentClass();
+  if (!c.students || c.students.length === 0) return showToast('班级里还没有英雄参与抽签', 'error');
+
+  // 重置本轮
+  lotteryResults = [];
+  lotteryDrawCount = 0;
+
+  // 暂停日常音效
+  const player = document.getElementById('musicPlayer');
+  if (isMusicPlaying) { player.pause(); isMusicPlaying = false; document.getElementById('musicControlBtn').innerHTML = '🎵 对局音效'; }
+
+  // 播放抽签音乐
+  const lPlayer = document.getElementById('lotteryPlayer');
+  const { data } = await supabaseClient.from('public_musics').select('url').eq('name', 'SYSTEM_LOTTERY_MUSIC').limit(1);
+  if (data && data.length > 0) {
+    lPlayer.src = data[0].url;
+    lPlayer.loop = true;
+    lPlayer.currentTime = 0;
+    lPlayer.play();
+  }
+
+  // 隐藏结果展示区
+  document.getElementById('lotteryResultBoard').classList.add('hidden');
+
+  // 显示覆盖层
+  document.getElementById('lotteryOverlay').classList.add('active');
+  document.getElementById('lotteryActionBtns').classList.add('hidden');
+  document.getElementById('lotteryCardContainer').classList.remove('rank-glory');
+
+  updateLotteryHistoryUI();
+  runDraw();
+}
+
+function runDraw() {
+  const c = getCurrentClass();
+  lotteryDrawCount++;
+  document.getElementById('lotteryRound').innerText = `第 ${lotteryDrawCount} 轮`;
+  document.getElementById('lotteryActionBtns').classList.add('hidden');
+  document.getElementById('lotteryCardContainer').classList.remove('rank-glory');
+
+  const finalWinner = c.students[Math.floor(Math.random() * c.students.length)];
+  let counter = 0;
+  const totalFlips = 40 + Math.floor(Math.random() * 15);
+
+  lotteryInterval = setInterval(() => {
+    const temp = c.students[Math.floor(Math.random() * c.students.length)];
+    const speed = counter < totalFlips * 0.6 ? 1 : counter < totalFlips * 0.85 ? 1 : 1;
+    document.getElementById('lotteryImg').src = temp.avatar || getDefaultAvatar(temp.name);
+    document.getElementById('lotteryName').innerText = temp.name;
+    counter++;
+
+    if (counter >= totalFlips) {
+      clearInterval(lotteryInterval);
+      // 定格赢家
+      document.getElementById('lotteryImg').src = finalWinner.avatar || getDefaultAvatar(finalWinner.name);
+      document.getElementById('lotteryName').innerText = finalWinner.name;
+      document.getElementById('lotteryCardContainer').classList.add('rank-glory');
+      // 记录结果
+      lotteryResults.push(finalWinner);
+      updateLotteryHistoryUI();
+      // 显示操作按钮
+      document.getElementById('lotteryActionBtns').classList.remove('hidden');
+    }
+  }, 60);
+}
+
+function drawNext() {
+  runDraw();
+}
+
+function finishLottery() {
+  clearInterval(lotteryInterval);
+  document.getElementById('lotteryPlayer').pause();
+  document.getElementById('lotteryOverlay').classList.remove('active');
+
+  // 显示平铺结果
+  if (lotteryResults.length > 0) {
+    const board = document.getElementById('lotteryResultBoard');
+    const cards = document.getElementById('lotteryResultCards');
+    board.classList.remove('hidden');
+    cards.innerHTML = lotteryResults.map((s, i) => `
+      <div class="lottery-result-card">
+        <img src="${s.avatar || getDefaultAvatar(s.name)}" alt="${s.name}" loading="lazy">
+        <div class="glass-card p-2">
+          <p class="font-black text-base text-white text-shadow">${s.name}</p>
+          <p class="text-xs text-yellow-300">第 ${i + 1} 轮</p>
+        </div>
+      </div>
+    `).join('');
+    board.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    showToast(`🎊 本轮共抽签 ${lotteryResults.length} 人`, 'success');
+  }
+}
+
+function closeLottery() {
+  clearInterval(lotteryInterval);
+  document.getElementById('lotteryPlayer').pause();
+  document.getElementById('lotteryOverlay').classList.remove('active');
+}
+
+function updateLotteryHistoryUI() {
+  const list = document.getElementById('lotteryHistoryList');
+  const badge = document.getElementById('lotteryCountBadge');
+  if (badge) badge.textContent = lotteryResults.length + '人';
+
+  if (lotteryResults.length === 0) {
+    list.innerHTML = '<p class="text-slate-400 text-xs text-center py-4">尚未抽签</p>';
+    return;
+  }
+  list.innerHTML = lotteryResults.map((s, i) => `
+    <div class="lottery-history-item">
+      <span class="text-yellow-400 font-bold text-xs w-5 text-center">${i + 1}</span>
+      <img src="${s.avatar || getDefaultAvatar(s.name)}" class="w-8 h-8 rounded-full object-cover border border-yellow-400/60 flex-shrink-0">
+      <span class="font-bold text-sm truncate">${s.name}</span>
+    </div>
+  `).join('');
+}
+
+// ===== 班级管理 =====
+function getCurrentClass() { return db.classes[currentClassIndex]; }
+
+function addClass() {
+  const name = prompt('请输入班级名称'); if (!name) return;
+  db.classes.push({ name, students: [], groups: [{name:'第一战队'},{name:'第二战队'}], addRules: [], minusRules: [], shopItems: [], bgs: [], season: {name:'S1 初始赛季', time:new Date().toLocaleDateString()}, bgOpacity: 70, background: '', scoreHistory: [] });
+  currentClassIndex = db.classes.length - 1; renderAll(); syncData();
+}
+function renameClass() { const c = getCurrentClass(); const name = prompt('请输入新的班级名称', c.name); if (!name) return; c.name = name; renderAll(); syncData(); }
+function deleteClass() {
+  if (db.classes.length === 1) { alert('至少保留一个班级'); return; }
+  if (!confirm('确定删除该班级吗？')) return;
+  db.classes.splice(currentClassIndex, 1); currentClassIndex = 0; renderAll(); syncData();
+}
+function switchClass(index) { currentClassIndex = index; heroCurrentPage = 1; renderAll(); renderBg(); resetLockTimer(); }
+
+// ===== 赛季管理 =====
+function openSeasonModal() {
+  const c = getCurrentClass();
+  modal(`
+    <h3 class="text-xl font-bold mb-4 text-shadow">征战赛季管理</h3>
+    <p class="text-sm text-slate-300 mb-3">当前赛季：${c.season.name}</p>
+    <input id="newSeasonName" placeholder="赛季名称" class="w-full p-3 rounded-lg bg-slate-800/50 glass-btn text-white mb-3">
+    <button onclick="createNewSeason()" class="w-full p-3 bg-yellow-600/70 glass-btn rounded-lg mb-2 op-btn">🏆 创建新赛季（重置积分）</button>
+    <button onclick="closeModal()" class="w-full p-3 bg-slate-800/70 glass-btn rounded-lg">取消</button>
+  `);
+}
+async function createNewSeason() {
+  const name = document.getElementById('newSeasonName').value.trim();
+  if (!name) { showToast('请输入新赛季名称', 'error'); return; }
+  if (!confirm(`创建新赛季「${name}」将重置所有英雄的积分，确定吗？`)) return;
+  const c = getCurrentClass();
+  c.students.forEach(s => { s.score = 0; });
+  c.season = {name, time: new Date().toLocaleDateString()};
+  if (!c.scoreHistory) c.scoreHistory = [];
+  closeModal(); renderAll(); syncData();
+  showToast(`新赛季「${name}」已开启`, 'success');
+}
+
+// ===== 战队管理 =====
+function manageGroups() {
+  const c = getCurrentClass();
+  let groupsHtml = c.groups.map((g, i) => `
+    <div class="flex justify-between items-center p-3 bg-slate-800/50 glass-btn rounded-lg mb-2">
+      <span>${g.name}</span>
+      <button onclick="deleteGroup(${i})" class="px-3 py-1 bg-red-600/70 glass-btn rounded-lg text-sm op-btn">删除</button>
+    </div>
+  `).join('');
+  modal(`
+    <h3 class="text-xl font-bold mb-4 text-shadow">战队管理</h3>
+    <div class="mb-4">
+      <input id="newGroupName" placeholder="新战队名称" class="w-full p-3 rounded-lg bg-slate-800/50 glass-btn text-white">
+      <button onclick="addGroup()" class="w-full p-3 bg-blue-600/70 glass-btn rounded-lg mt-2 op-btn">添加战队</button>
+    </div>
+    <div>${groupsHtml}</div>
+    <button onclick="closeModal()" class="w-full p-3 bg-slate-800/70 glass-btn rounded-lg mt-4">关闭</button>
+  `);
+}
+function addGroup() { const name = document.getElementById('newGroupName').value; if (!name) return; getCurrentClass().groups.push({name}); closeModal(); manageGroups(); renderAll(); syncData(); }
+function deleteGroup(index) {
+  const c = getCurrentClass(); if (c.groups.length === 1) { alert('至少保留一个战队'); return; }
+  if (!confirm('确定删除该战队吗？')) return;
+  c.groups.splice(index, 1);
+  c.students.forEach(s => { if (s.group === index) s.group = -1; });
+  closeModal(); manageGroups(); renderAll(); syncData();
+}
+
+// ===== 商店 =====
+function addShopItem() {
+  const name = document.getElementById('shopItemName').value; const score = parseInt(document.getElementById('shopItemScore').value);
+  if (!name || isNaN(score) || score < 0) { showToast('填写错误', 'error'); return; }
+  getCurrentClass().shopItems.push({name, score}); document.getElementById('shopItemName').value = ''; document.getElementById('shopItemScore').value = ''; renderShop(); syncData();
+}
+function deleteShopItem(index) { if (!confirm('确定删除吗？')) return; getCurrentClass().shopItems.splice(index, 1); renderShop(); syncData(); }
+function exchangeItem(name, score) {
+  const c = getCurrentClass(); if (c.students.length === 0) { showToast('没有英雄', 'error'); return; }
+  const options = c.students.map(s => `<option value="${s.id}">${s.name}（积分：${s.score}）</option>`).join('');
+  modal(`
+    <h3 class="text-xl font-bold mb-4 text-shadow">🛒 兑换：${name}</h3>
+    <p class="text-slate-300 mb-4">需要消耗 <span class="text-yellow-400 font-bold">${score}</span> 积分</p>
+    <select id="exchangeStudentId" class="w-full p-3 rounded-lg bg-slate-800/50 glass-btn text-white mb-4">${options}</select>
+    <button onclick="confirmExchange('${name}',${score})" class="w-full p-3 bg-yellow-600/70 glass-btn rounded-lg mb-2 op-btn">✅ 确认兑换</button>
+    <button onclick="closeModal()" class="w-full p-3 bg-slate-800/70 glass-btn rounded-lg">取消</button>
+  `);
+}
+function confirmExchange(name, score) {
+  const id = document.getElementById('exchangeStudentId').value;
+  const c = getCurrentClass(); const s = c.students.find(x => x.id === id);
+  if (s.score < score) { showToast(`积分不足`, 'error'); return; }
+  s.score -= score;
+  addScoreHistory(id, s.name, -score, `兑换商品：${name}`);
+  // 记录兑换到学生档案
+  if (!s.exchanges) s.exchanges = [];
+  s.exchanges.unshift({ item: name, score, time: new Date().toLocaleString(), verified: false });
+  closeModal(); renderAll(); syncData(); showToast(`✅ 兑换成功！${name}`, 'success');
+}
+
+// ===== 积分规则 =====
+function addNewRule(type) {
+  const name = document.getElementById(type + 'RuleName').value; const score = parseInt(document.getElementById(type + 'RuleScore').value);
+  if (!name || isNaN(score) || score < 0) { showToast('填写错误', 'error'); return; }
+  const c = getCurrentClass();
+  if (type === 'add') c.addRules.push({name, score}); else c.minusRules.push({name, score});
+  document.getElementById(type + 'RuleName').value = ''; document.getElementById(type + 'RuleScore').value = '';
+  renderRule(); syncData();
+}
+function deleteRule(type, index) {
+  if (!confirm('确定删除吗？')) return; const c = getCurrentClass();
+  if (type === 'add') c.addRules.splice(index, 1); else c.minusRules.splice(index, 1); renderRule(); syncData();
+}
+
+// ===== 英雄管理 =====
+function addStudent() {
+  const name = document.getElementById('newStudentName').value.trim(); const group = parseInt(document.getElementById('newStudentGroup').value);
+  if (!name) return; const c = getCurrentClass();
+  if (c.students.find(x => x.name === name)) { showToast('该英雄已存在', 'error'); return; }
+  c.students.push({ id: Date.now().toString() + Math.random().toString(36).substr(2), name, group, score: 0, avatar: null, exchanges: [] });
+  document.getElementById('newStudentName').value = ''; renderAll(); syncData(); showToast('添加成功', 'success');
+}
+function batchAddStudents() {
+  const names = document.getElementById('batchStudentNames').value.trim().split('\n').filter(x => x.trim());
+  const group = parseInt(document.getElementById('batchStudentGroup').value);
+  if (names.length === 0) return; const c = getCurrentClass(); let ok = 0;
+  names.forEach(name => {
+    name = name.trim(); if (!name || c.students.find(x => x.name === name)) return;
+    c.students.push({ id: Date.now().toString() + Math.random().toString(36).substr(2), name, group, score: 0, avatar: null, exchanges: [] }); ok++;
+  });
+  document.getElementById('batchStudentNames').value = ''; renderAll(); syncData(); showToast(`成功导入 ${ok} 名`, 'success');
+}
+
+// ===== 英雄档案（全新升级版）=====
+function openStudentModal(id) {
+  currentStuId = id;
+  const c = getCurrentClass();
+  const s = c.students.find(x => x.id === id);
+  if (!s) return;
+
+  let groupOptions = `<option value="-1" ${s.group === -1 ? 'selected' : ''}>无战队</option>` +
+    c.groups.map((g, i) => `<option value="${i}" ${s.group === i ? 'selected' : ''}>${g.name}</option>`).join('');
+
+  // 构建积分规则快捷按钮
+  const addRulesBtns = c.addRules.map(r =>
+    `<button onclick="quickAddScore('${r.name.replace(/'/g,"\\'")}', ${r.score})" class="px-2 py-1 bg-green-700/70 glass-btn rounded text-xs op-btn">+${r.score} ${r.name}</button>`
+  ).join('');
+  const minusRulesBtns = c.minusRules.map(r =>
+    `<button onclick="quickAddScore('${r.name.replace(/'/g,"\\'")}', -${r.score})" class="px-2 py-1 bg-red-700/70 glass-btn rounded text-xs op-btn">-${r.score} ${r.name}</button>`
+  ).join('');
+
+  modal(`
+    <h3 class="text-2xl font-bold mb-3 text-shadow text-center text-blue-400">✏️ 编辑英雄档案</h3>
+
+    <!-- 头像（可点击更换皮肤） -->
+    <div class="flex justify-center mb-1">
+      <div class="relative cursor-pointer group" onclick="toggleSkinPicker()">
+        <img id="modalAvatar" src="${s.avatar || getDefaultAvatar(s.name)}" class="w-24 h-24 rounded-full object-cover border-4 border-blue-400/60 group-hover:border-blue-400 transition-all">
+        <div class="absolute inset-0 rounded-full bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+          <span class="text-white text-xs font-bold text-center">🎨<br>换皮肤</span>
+        </div>
+      </div>
+    </div>
+    <p class="text-center text-xs text-blue-300 mb-3">点击头像更换皮肤</p>
+
+    <!-- 皮肤选择器（默认隐藏） -->
+    <div id="skinPickerWrapper" class="hidden mb-3">
+      <div class="glass-card p-3 border border-blue-500/30">
+        <div class="flex justify-between items-center mb-2">
+          <span class="text-xs font-bold text-blue-300">🎨 选择皮肤</span>
+          <button onclick="toggleSkinPicker()" class="text-xs text-slate-400 hover:text-white">收起 ↑</button>
+        </div>
+        <div id="skinPickerGrid" class="grid grid-cols-5 gap-2 max-h-36 overflow-y-auto">
+          <p class="text-slate-400 text-xs col-span-5 text-center py-2">加载中...</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 姓名 & 战队 -->
+    <label class="text-xs text-slate-400">姓名</label>
+    <input id="editStudentName" value="${s.name}" class="w-full p-3 rounded-lg bg-slate-800/50 glass-btn text-white mb-3 text-lg font-bold">
+    <label class="text-xs text-slate-400">战队归属</label>
+    <select id="editStudentGroup" class="w-full p-3 rounded-lg bg-slate-800/50 glass-btn text-white mb-3">${groupOptions}</select>
+
+    <!-- 积分调整 -->
+    <label class="text-xs text-slate-400">当前积分</label>
+    <div class="flex items-center gap-2 mb-3">
+      <button onclick="adjustModalScore(-1)" class="px-4 py-2 bg-red-600/70 rounded-lg text-xl font-bold glass-btn">-</button>
+      <input id="editStudentScore" type="number" value="${s.score}" class="w-full p-3 rounded-lg bg-slate-800/50 glass-btn text-white text-center text-xl font-bold">
+      <button onclick="adjustModalScore(1)" class="px-4 py-2 bg-green-600/70 rounded-lg text-xl font-bold glass-btn">+</button>
+    </div>
+
+    <!-- 快捷规则加减分 -->
+    ${(c.addRules.length > 0 || c.minusRules.length > 0) ? `
+    <div class="mb-3 p-3 bg-slate-800/40 rounded-lg border border-slate-700/50">
+      <p class="text-xs text-slate-400 mb-2 font-bold">⚡ 快捷计分（点击直接加减分）</p>
+      ${c.addRules.length > 0 ? `<div class="flex flex-wrap gap-1 mb-2">${addRulesBtns}</div>` : ''}
+      ${c.minusRules.length > 0 ? `<div class="flex flex-wrap gap-1">${minusRulesBtns}</div>` : ''}
+    </div>` : ''}
+
+    <!-- 兑换记录 -->
+    <div class="mb-3">
+      <div class="flex gap-2 mb-2">
+        <span class="text-xs text-slate-400 font-bold mr-1 self-center">🛒 兑换记录：</span>
+        <button id="exchTab-pending" onclick="showExchangeTab('pending')" class="px-3 py-1 bg-yellow-600/70 glass-btn rounded text-xs">未核销</button>
+        <button id="exchTab-verified" onclick="showExchangeTab('verified')" class="px-3 py-1 bg-slate-700/70 glass-btn rounded text-xs">已核销</button>
+      </div>
+      <div id="exchangeRecords" class="max-h-28 overflow-y-auto space-y-1"></div>
+    </div>
+
+    <!-- 操作按钮 -->
+    <button onclick="saveStudent()" class="w-full p-3 bg-blue-600/70 glass-btn rounded-lg mb-2 op-btn font-bold">💾 保存所有修改</button>
+    <button onclick="deleteStudent('${s.id}')" class="w-full p-3 bg-red-600/70 glass-btn rounded-lg mb-2 op-btn">🗑️ 删除此英雄</button>
+    <button onclick="closeModal()" class="w-full p-3 bg-slate-800/70 glass-btn rounded-lg">取消</button>
+  `);
+
+  // 初始加载兑换记录
+  showExchangeTab('pending');
+}
+
+function adjustModalScore(delta) {
+  const el = document.getElementById('editStudentScore');
+  if (el) el.value = parseInt(el.value) + delta;
+}
+
+// 切换皮肤选择器
+async function toggleSkinPicker() {
+  const wrapper = document.getElementById('skinPickerWrapper');
+  if (!wrapper) return;
+  wrapper.classList.toggle('hidden');
+  if (wrapper.classList.contains('hidden')) return;
+
+  const grid = document.getElementById('skinPickerGrid');
+  grid.innerHTML = '<p class="text-slate-400 text-xs col-span-5 text-center py-2">加载中...</p>';
+
+  const [pubRes, priRes] = await Promise.all([
+    supabaseClient.from('public_avatars').select('url').neq('name', 'SYSTEM_DEFAULT_BG').eq('status', 'approved'),
+    supabaseClient.from('private_avatars').select('url').eq('user_id', currentUser.id)
+  ]);
+
+  const allSkins = [...(pubRes.data || []), ...(priRes.data || [])];
+  if (allSkins.length === 0) {
+    grid.innerHTML = '<p class="text-slate-400 text-xs col-span-5 text-center py-2">暂无皮肤，请先去皮肤资源库上传</p>';
+    return;
+  }
+  grid.innerHTML = allSkins.map(s => `
+    <img src="${s.url}" class="w-full aspect-square object-cover rounded cursor-pointer border-2 border-transparent hover:border-blue-400 transition-all"
+         onclick="quickSetAvatar('${s.url}')" title="点击使用此皮肤" loading="lazy">
+  `).join('');
+}
+
+// 快速设置皮肤
+function quickSetAvatar(url) {
+  const c = getCurrentClass();
+  const s = c.students.find(x => x.id === currentStuId);
+  if (!s) return;
+  s.avatar = url;
+  const modalAvatarEl = document.getElementById('modalAvatar');
+  if (modalAvatarEl) modalAvatarEl.src = url;
+  document.getElementById('skinPickerWrapper')?.classList.add('hidden');
+  renderHero(); syncData();
+  showToast('✅ 皮肤已更换', 'success');
+}
+
+// 快捷计分（规则按钮点击）
+function quickAddScore(reason, delta) {
+  const c = getCurrentClass();
+  const s = c.students.find(x => x.id === currentStuId);
+  if (!s) return;
+  s.score += delta;
+  addScoreHistory(s.id, s.name, delta, reason);
+  const scoreEl = document.getElementById('editStudentScore');
+  if (scoreEl) scoreEl.value = s.score;
+  renderHero(); syncData();
+  showToast(`${delta > 0 ? '+' + delta + ' ' : delta + ' '}${reason}`, delta > 0 ? 'success' : 'info');
+}
+
+// 显示兑换记录标签
+function showExchangeTab(tab) {
+  const s = getCurrentClass().students.find(x => x.id === currentStuId);
+  const exchanges = (s && s.exchanges) ? s.exchanges : [];
+  const records = tab === 'pending' ? exchanges.filter(e => !e.verified) : exchanges.filter(e => e.verified);
+
+  const pendingBtn = document.getElementById('exchTab-pending');
+  const verifiedBtn = document.getElementById('exchTab-verified');
+  if (pendingBtn) pendingBtn.className = `px-3 py-1 ${tab === 'pending' ? 'bg-yellow-600/70' : 'bg-slate-700/70'} glass-btn rounded text-xs`;
+  if (verifiedBtn) verifiedBtn.className = `px-3 py-1 ${tab === 'verified' ? 'bg-green-600/70' : 'bg-slate-700/70'} glass-btn rounded text-xs`;
+
+  const container = document.getElementById('exchangeRecords');
+  if (!container) return;
+  if (records.length === 0) {
+    container.innerHTML = `<p class="text-center text-slate-500 text-xs py-3">${tab === 'pending' ? '没有待核销的兑换记录' : '没有已核销记录'}</p>`;
+    return;
+  }
+  container.innerHTML = records.map(e => {
+    const realIdx = (s.exchanges || []).indexOf(e);
+    return `
+      <div class="flex justify-between items-center p-2 rounded-lg bg-slate-800/60 text-xs border border-slate-700/40">
+        <div class="flex-1">
+          <span class="font-bold text-yellow-300">🛍️ ${e.item}</span>
+          <span class="text-red-400 ml-2">-${e.score}分</span>
+          <span class="text-slate-400 block mt-0.5">${e.time}</span>
+          ${e.verified && e.verifiedTime ? `<span class="text-green-400">核销于：${e.verifiedTime}</span>` : ''}
+        </div>
+        ${!e.verified
+          ? `<button onclick="verifyExchange(${realIdx})" class="ml-2 px-2 py-1 bg-green-600/70 glass-btn rounded text-xs op-btn flex-shrink-0">核销</button>`
+          : '<span class="ml-2 text-green-400 text-xs flex-shrink-0">✅ 已核销</span>'
+        }
+      </div>
+    `;
+  }).join('');
+}
+
+// 核销兑换记录
+function verifyExchange(exchangeIdx) {
+  const s = getCurrentClass().students.find(x => x.id === currentStuId);
+  if (!s || !s.exchanges || s.exchanges[exchangeIdx] === undefined) return;
+  s.exchanges[exchangeIdx].verified = true;
+  s.exchanges[exchangeIdx].verifiedTime = new Date().toLocaleString();
+  syncData();
+  showToast('✅ 核销成功', 'success');
+  showExchangeTab('pending');
+}
+
+function saveStudent() {
+  const c = getCurrentClass(); const s = c.students.find(x => x.id === currentStuId); if (!s) return;
+  const newScore = parseInt(document.getElementById('editStudentScore').value);
+  const newName = document.getElementById('editStudentName').value;
+  if (newScore !== s.score) addScoreHistory(s.id, newName, newScore - s.score, '手动调整积分');
+  s.name = newName;
+  s.group = parseInt(document.getElementById('editStudentGroup').value);
+  s.score = newScore;
+  closeModal(); renderAll(); syncData(); showToast('修改已保存', 'success');
+}
+function deleteStudent(id) { if (!confirm('确定删除吗？')) return; const c = getCurrentClass(); c.students = c.students.filter(x => x.id !== id); closeModal(); renderAll(); syncData(); }
+
+// ===== 皮肤分配 =====
+function assignStudentAvatar(url) {
+  if (!currentStuId) {
+    const c = getCurrentClass(); if (c.students.length === 0) { showToast('没有英雄', 'error'); return; }
+    const options = c.students.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+    modal(`
+      <h3 class="text-xl font-bold mb-4 text-shadow">🎨 选择要分配皮肤的英雄</h3>
+      <select id="avatarTargetStudent" class="w-full p-3 rounded-lg bg-slate-800/50 glass-btn text-white mb-4 text-lg">${options}</select>
+      <button onclick="doAssignAvatar('${url}')" class="w-full p-3 bg-blue-600/70 glass-btn rounded-lg mb-2 op-btn font-bold">确认分配</button>
+      <button onclick="closeModal()" class="w-full p-3 bg-slate-800/70 glass-btn rounded-lg">取消</button>
+    `); return;
+  }
+  doAssignAvatar(url, currentStuId);
+}
+function doAssignAvatar(url, idStr = null) {
+  const id = idStr || document.getElementById('avatarTargetStudent').value;
+  const c = getCurrentClass(); const s = c.students.find(x => x.id === id);
+  if (s) { s.avatar = url; closeModal(); renderAll(); syncData(); showToast('皮肤分配成功', 'success'); }
+}
+function randomAssignAvatar() {
+  Promise.all([
+    supabaseClient.from('public_avatars').select('url').neq('name', 'SYSTEM_DEFAULT_BG').eq('status', 'approved'),
+    supabaseClient.from('private_avatars').select('url').eq('user_id', currentUser.id)
+  ]).then(([pubRes, priRes]) => {
+    const allAvatars = [...(pubRes.data || []), ...(priRes.data || [])].map(x => x.url);
+    if (allAvatars.length === 0) { showToast('暂无可用皮肤，请先上传', 'error'); return; }
+    const c = getCurrentClass(); c.students.forEach(s => { s.avatar = allAvatars[Math.floor(Math.random() * allAvatars.length)]; });
+    renderAll(); syncData(); showToast('批量分配随机皮肤完成', 'success');
+  });
+}
+
+// ===== 积分历史 =====
+function addScoreHistory(studentId, studentName, scoreDelta, reason) {
+  const c = getCurrentClass(); if (!c.scoreHistory) c.scoreHistory = [];
+  c.scoreHistory.unshift({ studentId, studentName, scoreDelta, reason, time: new Date().toLocaleString() });
+  if (c.scoreHistory.length > 500) c.scoreHistory = c.scoreHistory.slice(0, 500);
+}
+function renderHistory() {
+  const c = getCurrentClass(); const history = c.scoreHistory || [];
+  const filterName = document.getElementById('historyFilterStudent')?.value.trim() || '';
+  const filtered = filterName ? history.filter(h => h.studentName.includes(filterName)) : history;
+  const list = document.getElementById('historyList'); const empty = document.getElementById('historyEmpty');
+  if (filtered.length === 0) { list.innerHTML = ''; empty.classList.remove('hidden'); return; }
+  empty.classList.add('hidden');
+  list.innerHTML = filtered.map(h => `
+    <div class="history-item">
+      <div><span class="font-bold text-blue-300 text-lg">${h.studentName}</span><span class="text-slate-400 text-sm ml-3">${h.reason}</span></div>
+      <div class="flex items-center gap-3"><span class="${h.scoreDelta > 0 ? 'text-green-400' : 'text-red-400'} font-bold text-lg">${h.scoreDelta > 0 ? '+' : ''}${h.scoreDelta}</span><span class="text-slate-500 text-xs">${h.time}</span></div>
+    </div>`).join('');
+}
+function clearHistory() { if (!confirm('确定清空所有积分记录吗？')) return; getCurrentClass().scoreHistory = []; syncData(); renderHistory(); showToast('记录已清空', 'info'); }
+
+// ===== 批量操作 =====
+function toggleBatchMode() {
+  isBatchMode = !isBatchMode; document.body.classList.toggle('batch-mode-active', isBatchMode);
+  document.getElementById('batchModeBtn').innerText = isBatchMode ? '关闭批量操作' : '开启批量操作';
+  if (!isBatchMode) selectedStudents.clear(); renderHero();
+}
+function toggleSelectStudent(id) { if (selectedStudents.has(id)) selectedStudents.delete(id); else selectedStudents.add(id); }
+function selectAllStudents() { const c = getCurrentClass(); if (selectedStudents.size === c.students.length) selectedStudents.clear(); else c.students.forEach(s => selectedStudents.add(s.id)); renderHero(); }
+function batchAddScore() {
+  const score = parseInt(document.getElementById('batchScoreInput').value); if (!score || score <= 0) return;
+  const c = getCurrentClass();
+  selectedStudents.forEach(id => { const s = c.students.find(x => x.id === id); if (s) { s.score += score; addScoreHistory(id, s.name, score, '批量点赞'); } });
+  selectedStudents.clear(); toggleBatchMode(); renderAll(); syncData(); showToast(`加分成功`, 'success');
+}
+function batchMinusScore() {
+  const score = parseInt(document.getElementById('batchScoreInput').value); if (!score || score <= 0) return;
+  const c = getCurrentClass();
+  selectedStudents.forEach(id => { const s = c.students.find(x => x.id === id); if (s) { s.score -= score; addScoreHistory(id, s.name, -score, '批量惩戒'); } });
+  selectedStudents.clear(); toggleBatchMode(); renderAll(); syncData(); showToast(`扣分成功`, 'info');
+}
+
+// ===== 段位 =====
+function getRank(score) { if (score >= 100) return 'glory'; if (score >= 80) return 'king'; if (score >= 60) return 'star'; if (score >= 40) return 'diamond'; if (score >= 30) return 'platinum'; if (score >= 20) return 'gold'; if (score >= 10) return 'silver'; return 'bronze'; }
+function getRankName(rank) { return {bronze:'青铜',silver:'白银',gold:'黄金',platinum:'铂金',diamond:'钻石',star:'星耀',king:'王者',glory:'荣耀王者'}[rank]; }
+
+// ===== 渲染全部 =====
+function renderAll() { renderClassTabs(); renderHero(); renderGroup(); renderShop(); renderRule(); renderStudent(); renderBg(); }
+
+function renderClassTabs() {
+  const el = document.getElementById('classTabs');
+  if (!el) return;
+  el.innerHTML = db.classes.map((c, i) => `
+    <button onclick="switchClass(${i})" class="px-3 py-1 ${i === currentClassIndex ? 'bg-blue-600/80' : 'bg-slate-800/50'} glass-btn rounded-lg text-sm font-bold transition-all hover:bg-blue-500">${c.name}</button>
+  `).join('');
+}
+
+function renderHero() {
+  if (currentUserRole === 'admin') return;
+  const c = getCurrentClass();
+  document.getElementById('seasonTitle').innerText = c.season.name;
+  document.getElementById('seasonTime').innerText = '赛季开启时间：' + c.season.time;
+
+  let totalScore = 0, activeStudents = 0, kingCount = 0;
+  c.students.forEach(s => { totalScore += s.score; if (s.score > 0) activeStudents++; const r = getRank(s.score); if (r === 'king' || r === 'glory') kingCount++; });
+  document.getElementById('totalScore').innerText = totalScore;
+  document.getElementById('activeStudents').innerText = activeStudents;
+  document.getElementById('kingCount').innerText = kingCount;
+  document.getElementById('totalStudents').innerText = c.students.length;
+
+  const ranks = ['bronze','silver','gold','platinum','diamond','star','king','glory'];
+  const rankNames = {bronze:'青铜',silver:'白银',gold:'黄金',platinum:'铂金',diamond:'钻石',star:'星耀',king:'王者',glory:'荣耀王者'};
+  const rankColors = {bronze:'#965A3C',silver:'#C0C0C0',gold:'#FFD700',platinum:'#C8DCE6',diamond:'#64C8FF',star:'#9650C8',king:'#FF6464',glory:'#FFD700'};
+  const rankCounts = {}; ranks.forEach(r => rankCounts[r] = 0); c.students.forEach(s => rankCounts[getRank(s.score)]++);
+  document.getElementById('rankDistribution').innerHTML = ranks.map(r => {
+    const count = rankCounts[r]; const percent = c.students.length > 0 ? (count / c.students.length * 100) : 0;
+    return `<div><div class="flex justify-between mb-1"><span class="rank-${r} text-sm">${rankNames[r]}</span><span class="text-sm">${count}人</span></div><div class="progress-bar"><div class="progress-fill" style="width:${percent}%;background:${rankColors[r]}"></div></div></div>`;
+  }).join('');
+
+  let allStudents = [...c.students];
+  const search = document.getElementById('heroSearchInput')?.value || '';
+  if (search) allStudents = allStudents.filter(s => s.name.includes(search));
+  const sort = document.getElementById('sortBy')?.value || 'score-desc';
+  if (sort === 'score-desc') allStudents.sort((a, b) => b.score - a.score);
+  else if (sort === 'score-asc') allStudents.sort((a, b) => a.score - b.score);
+  else allStudents.sort((a, b) => a.name.localeCompare(b.name));
+
+  const totalPages = Math.max(1, Math.ceil(allStudents.length / CONFIG.PAGE_SIZE));
+  if (heroCurrentPage > totalPages) heroCurrentPage = totalPages;
+  const start = (heroCurrentPage - 1) * CONFIG.PAGE_SIZE;
+  const pageStudents = allStudents.slice(start, start + CONFIG.PAGE_SIZE);
+
+  document.getElementById('heroGrid').innerHTML = pageStudents.map((s, i) => {
+    const globalRank = start + i;
+    const rank = getRank(s.score);
+    const topClass = (sort === 'score-desc' && globalRank < 3) ? `rank-top${globalRank + 1}` : 'border border-slate-600/50';
+    // 未核销兑换记录数量提示
+    const pendingExchanges = (s.exchanges || []).filter(e => !e.verified).length;
+    return `
+      <div class="glass-card card-hover relative group cursor-pointer ${topClass}" onclick="openStudentModal('${s.id}')" style="padding: 6px;">
+        <input type="checkbox" class="stu-checkbox absolute top-2 right-2 z-20" onchange="event.stopPropagation(); toggleSelectStudent('${s.id}')" ${selectedStudents.has(s.id) ? 'checked' : ''}>
+        ${(sort === 'score-desc' && globalRank === 0 && s.score > 0) ? '<div class="absolute top-1 left-1 text-4xl z-20 drop-shadow-2xl" style="animation: float 2s infinite;">👑</div>' : ''}
+        ${pendingExchanges > 0 ? `<div class="absolute top-1 right-1 bg-yellow-500 text-black text-xs font-bold px-1.5 py-0.5 rounded-full z-20">🛒${pendingExchanges}</div>` : ''}
+        <div class="w-full aspect-[3/4] overflow-hidden rounded relative bg-slate-900">
+          <img src="${s.avatar || getDefaultAvatar(s.name)}" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" loading="lazy">
+          <div class="absolute inset-0 bg-gradient-to-t from-black via-black/20 to-transparent"></div>
+          <div class="absolute bottom-0 w-full p-2 pt-8 text-center">
+            <h4 class="font-black text-white text-shadow text-xl truncate">${s.name}</h4>
+            <p class="text-sm font-bold rank-${rank}">${getRankName(rank)}</p>
+          </div>
+        </div>
+        <div class="mt-2 text-center bg-slate-800/80 rounded py-2 border border-slate-700/50 transition-colors group-hover:bg-blue-900/50">
+          <span class="text-xl font-black text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.6)]">${s.score} 积分</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  const paginationEl = document.getElementById('heroPagination');
+  if (totalPages <= 1) { paginationEl.innerHTML = ''; return; }
+  let pageBtns = '';
+  if (heroCurrentPage > 1) pageBtns += `<button class="pagination-btn" onclick="goHeroPage(${heroCurrentPage - 1})">‹ 上一页</button>`;
+  for (let p = 1; p <= totalPages; p++) {
+    if (totalPages > 7 && Math.abs(p - heroCurrentPage) > 2 && p !== 1 && p !== totalPages) {
+      if (p === heroCurrentPage - 3 || p === heroCurrentPage + 3) pageBtns += '<span class="pagination-btn" style="cursor:default">…</span>';
+      continue;
+    }
+    pageBtns += `<button class="pagination-btn ${p === heroCurrentPage ? 'active' : ''}" onclick="goHeroPage(${p})">${p}</button>`;
+  }
+  if (heroCurrentPage < totalPages) pageBtns += `<button class="pagination-btn" onclick="goHeroPage(${heroCurrentPage + 1})">下一页 ›</button>`;
+  paginationEl.innerHTML = pageBtns;
+}
+function goHeroPage(page) { heroCurrentPage = page; renderHero(); window.scrollTo({top: 0, behavior: 'smooth'}); }
+
+function renderGroup() {
+  if (currentUserRole === 'admin') return;
+  const c = getCurrentClass();
+  const groupScores = c.groups.map((g, i) => {
+    const groupStudents = c.students.filter(s => s.group === i);
+    return {name: g.name, score: groupStudents.reduce((sum, s) => sum + s.score, 0), students: groupStudents};
+  });
+  groupScores.sort((a, b) => b.score - a.score);
+  document.getElementById('groupGrid').innerHTML = groupScores.map((g, i) => {
+    const topClass = i < 3 ? `rank-top${i + 1}` : '';
+    return `<div class="glass-card p-4 card-hover ${topClass}"><div class="flex justify-between mb-2"><span class="font-bold text-shadow">${g.name}</span><span class="text-xl font-bold text-shadow">${g.score} 积分</span></div><p class="text-sm text-slate-300 mt-1">共 ${g.students.length} 名</p></div>`;
+  }).join('');
+  let students = [...c.students].sort((a, b) => b.score - a.score);
+  document.getElementById('groupStudentTable').innerHTML = `<table class="w-full"><thead><tr class="text-left text-slate-300"><th class="pb-2">排名</th><th class="pb-2">姓名</th><th class="pb-2">战队</th><th class="pb-2">积分</th></tr></thead><tbody>
+    ${students.map((s, i) => `<tr><td class="py-2">${i < 3 ? ['🥇','🥈','🥉'][i] : i+1}</td><td>${s.name}</td><td>${s.group === -1 ? '无战队' : (c.groups[s.group]?.name || '无')}</td><td>${s.score}</td></tr>`).join('')}
+  </tbody></table>`;
+}
+
+function renderShop() {
+  if (currentUserRole === 'admin') return;
+  const c = getCurrentClass();
+  document.getElementById('shopGrid').innerHTML = c.shopItems.map((item, index) => `
+    <div class="glass-card p-4 card-hover">
+      <h4 class="font-bold text-lg text-shadow">${item.name}</h4>
+      <p class="text-slate-300 text-shadow">需要 <span class="text-yellow-400 font-bold">${item.score}</span> 积分</p>
+      <div class="flex gap-2 mt-3">
+        <button onclick="exchangeItem('${item.name}',${item.score})" class="flex-1 p-2 bg-yellow-600/70 glass-btn rounded-lg op-btn">立即兑换</button>
+        <button onclick="deleteShopItem(${index})" class="p-2 bg-red-600/70 glass-btn rounded-lg op-btn">删除</button>
+      </div>
+    </div>`).join('');
+}
+
+function renderRule() {
+  if (currentUserRole === 'admin') return;
+  const c = getCurrentClass();
+  document.getElementById('addRules').innerHTML = c.addRules.map((r, i) => `
+    <div class="glass-card p-3 card-hover">
+      <div class="flex justify-between"><span class="text-shadow font-bold">${r.name}</span><span class="text-green-400 font-bold">+${r.score}</span></div>
+      <button onclick="deleteRule('add',${i})" class="w-full mt-2 py-1 bg-red-600/70 glass-btn rounded text-xs op-btn">删除</button>
+    </div>`).join('');
+  document.getElementById('minusRules').innerHTML = c.minusRules.map((r, i) => `
+    <div class="glass-card p-3 card-hover">
+      <div class="flex justify-between"><span class="text-shadow font-bold">${r.name}</span><span class="text-red-400 font-bold">-${r.score}</span></div>
+      <button onclick="deleteRule('minus',${i})" class="w-full mt-2 py-1 bg-red-600/70 glass-btn rounded text-xs op-btn">删除</button>
+    </div>`).join('');
+}
+
+function renderStudent() {
+  if (currentUserRole === 'admin') return;
+  const c = getCurrentClass();
+  const groupOptions = `<option value="-1">无战队</option>` + c.groups.map((g, i) => `<option value="${i}">${g.name}</option>`).join('');
+  document.getElementById('newStudentGroup').innerHTML = groupOptions;
+  document.getElementById('batchStudentGroup').innerHTML = groupOptions;
+  let students = [...c.students]; const search = document.getElementById('studentSearchInput')?.value || '';
+  if (search) students = students.filter(s => s.name.includes(search));
+  document.getElementById('studentTableBody').innerHTML = students.map(s => `
+    <tr>
+      <td class="py-2">${s.name}</td>
+      <td>${s.group === -1 ? '无战队' : (c.groups[s.group]?.name || '无')}</td>
+      <td>${s.score}</td>
+      <td><button onclick="openStudentModal('${s.id}')" class="px-3 py-1 bg-blue-600/70 glass-btn rounded text-sm op-btn">编辑</button></td>
+    </tr>`).join('');
+}
+
+// ===== 战场地图 =====
+async function fetchAdminDefaultBg() {
+  const {data} = await supabaseClient.from('public_avatars').select('url').eq('name', 'SYSTEM_DEFAULT_BG').limit(1);
+  if (data && data.length > 0) return data[0].url;
+  return null;
+}
+
+function renderBg() {
+  if (currentUserRole === 'admin') return;
+  const c = getCurrentClass();
+  const bgEl = document.getElementById('pageBg');
+  document.documentElement.style.setProperty('--bg-mask-opacity', (100 - (c.bgOpacity || 70)) / 100);
+  if (c && c.background) {
+    bgEl.src = c.background; bgEl.classList.add('show');
+  } else {
+    fetchAdminDefaultBg().then(url => {
+      if (url) { bgEl.src = url; bgEl.classList.add('show'); }
+      else { bgEl.src = ''; bgEl.classList.remove('show'); }
+    });
+  }
+}
+
+function openBgSettingModal() {
+  const c = getCurrentClass();
+  if (!c.bgs) c.bgs = [];
+  let bgsHtml = c.bgs.map((bg, index) => `
+    <div class="relative group">
+      <img src="${bg}" class="w-full h-24 object-cover rounded border-4 ${c.background === bg ? 'border-green-500 shadow-[0_0_15px_#22c55e]' : 'border-transparent'} cursor-pointer transition-transform hover:scale-105" onclick="selectTeacherBg(${index})">
+      <button onclick="deleteTeacherBg(${index}); event.stopPropagation();" class="absolute top-1 right-1 bg-red-600 text-white rounded text-xs px-2 py-1 opacity-0 group-hover:opacity-100 transition-opacity">X</button>
+      ${c.background === bg ? '<span class="absolute bottom-1 left-1 bg-green-500 text-xs px-1 rounded font-bold">使用中</span>' : ''}
+    </div>
+  `).join('');
+  modal(`
+    <h3 class="text-2xl font-bold mb-4 text-shadow text-indigo-300">🖼️ 专属对战地图库</h3>
+    <div class="mb-6 bg-slate-800/50 p-4 rounded-lg">
+      <label class="block mb-2 text-sm">整体背景透明遮罩度 (当前：${c.bgOpacity || 70}%)</label>
+      <input id="bgOpacity" type="range" min="0" max="100" value="${c.bgOpacity || 70}" class="w-full accent-blue-500" onchange="previewOpacity(this.value)">
+    </div>
+    <div class="mb-4">
+      <div class="flex justify-between items-center mb-2">
+        <span class="text-sm font-bold">班级地图库 (最多4张)</span>
+        <span class="text-xs text-slate-400">已上传 ${c.bgs.length}/4</span>
+      </div>
+      <div class="grid grid-cols-2 gap-3 mb-4">${bgsHtml}</div>
+      ${c.bgs.length < 4 ? `
+      <div class="flex gap-2 mb-2">
+        <label class="flex-1 py-2 bg-blue-600/70 glass-btn rounded-lg cursor-pointer text-center text-sm font-bold hover:bg-blue-500">
+          📁 上传新战场
+          <input type="file" id="teacherBgUpload" accept="image/*" class="hidden" onchange="uploadTeacherBg()">
+        </label>
+      </div>` : '<p class="text-xs text-yellow-400 mb-2">地图槽位已满，请先删除旧地图</p>'}
+    </div>
+    <div class="flex gap-2">
+      <button onclick="clearTeacherBg()" class="flex-1 p-3 bg-red-600/70 glass-btn rounded-lg mb-2 op-btn">清除班级背景</button>
+      <button onclick="closeModal()" class="flex-1 p-3 bg-slate-800/70 glass-btn rounded-lg mb-2">关闭设置</button>
+    </div>
+  `);
+}
+
+function previewOpacity(val) { getCurrentClass().bgOpacity = parseInt(val); document.documentElement.style.setProperty('--bg-mask-opacity', (100 - val) / 100); syncData(); }
+function selectTeacherBg(index) { const c = getCurrentClass(); c.background = c.bgs[index]; renderBg(); syncData(); openBgSettingModal(); showToast('战场切换成功', 'success'); }
+function deleteTeacherBg(index) { const c = getCurrentClass(); if (c.background === c.bgs[index]) c.background = ''; c.bgs.splice(index, 1); renderBg(); syncData(); openBgSettingModal(); }
+function uploadTeacherBg() {
+  const file = document.getElementById('teacherBgUpload').files[0]; if (!file) return;
+  const c = getCurrentClass(); if (c.bgs.length >= 4) return showToast('最多只能存4张地图', 'error');
+  compressImage(file, async base64 => { c.bgs.push(base64); c.background = base64; renderBg(); syncData(); openBgSettingModal(); showToast('战场地图上传成功', 'success'); });
+}
+function clearTeacherBg() { const c = getCurrentClass(); c.background = ''; renderBg(); syncData(); openBgSettingModal(); showToast('已清空当前班级背景', 'info'); }
+
+// ===== 系统功能 =====
+function toggleSmoothMode() { document.body.classList.toggle('smooth-mode'); document.getElementById('smoothModeBtn').innerText = document.body.classList.contains('smooth-mode') ? '✨ 普通模式' : '⚡ 流畅模式'; }
+
+function exportData() {
+  const blob = new Blob([JSON.stringify(db, null, 2)], {type: 'application/json'});
+  const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `班级积分数据_${new Date().toLocaleDateString()}.json`; a.click(); URL.revokeObjectURL(url);
+}
+document.getElementById('importFileInput').addEventListener('change', function(e) {
+  const file = e.target.files[0]; if (!file) return; const reader = new FileReader();
+  reader.onload = function(event) {
+    try {
+      const importData = JSON.parse(event.target.result);
+      if (!confirm('确定导入吗？将覆盖现有数据')) return;
+      db = importData;
+      db.classes.forEach(c => {
+        if (!c.scoreHistory) c.scoreHistory = [];
+        if (!c.bgs) c.bgs = [];
+        if (c.students) c.students.forEach(s => { if (!s.exchanges) s.exchanges = []; });
+      });
+      renderAll(); syncData(); showToast('导入成功', 'success');
+    } catch (err) { showToast('导入失败，文件格式错误', 'error'); }
+    this.value = '';
+  };
+  reader.readAsText(file);
+});
+
+function openChangePasswordModal() {
+  modal(`
+    <h3 class="text-xl font-bold mb-4 text-shadow">修改密码</h3>
+    <input id="oldPassword" type="password" placeholder="原密码" class="w-full p-3 rounded-lg bg-slate-800/50 glass-btn mb-3">
+    <input id="newPassword" type="password" placeholder="新密码" class="w-full p-3 rounded-lg bg-slate-800/50 glass-btn mb-3">
+    <input id="confirmPassword" type="password" placeholder="确认新密码" class="w-full p-3 rounded-lg bg-slate-800/50 glass-btn mb-4">
+    <button onclick="changePassword()" class="w-full p-3 bg-blue-600/70 glass-btn rounded-lg mb-2 op-btn">确认</button>
+    <button onclick="closeModal()" class="w-full p-3 bg-slate-800/70 glass-btn rounded-lg">取消</button>
+  `);
+}
+async function changePassword() {
+  const oldP = document.getElementById('oldPassword').value; const newP = document.getElementById('newPassword').value; const conP = document.getElementById('confirmPassword').value;
+  if (!oldP || !newP || !conP) return; if (newP !== conP) { showToast('两次输入的新密码不一致', 'error'); return; }
+  try {
+    const { error: signErr } = await supabaseClient.auth.signInWithPassword({ email: currentUser.email, password: oldP });
+    if (signErr) { showToast('原密码错误', 'error'); return; }
+    await supabaseClient.auth.updateUser({ password: newP });
+    closeModal(); showToast('密码修改成功', 'success');
+  } catch(err) { showToast('修改失败', 'error'); }
+}
+
+async function logout() {
+  if (!confirm('确定退出登录吗？')) return;
+  if (isMusicPlaying) document.getElementById('musicPlayer').pause();
+  await supabaseClient.auth.signOut();
+  window.localStorage.removeItem('sb-' + CONFIG.SUPABASE_URL.split('//')[1].split('.')[0] + '-auth-token');
+  window.localStorage.removeItem('system_is_locked');
+  location.reload();
+}
+
+function modal(content) {
+  const container = document.getElementById('modalContainer');
+  container.innerHTML = `<div class="modal-mask" onclick="closeModal()"><div class="modal-box" onclick="event.stopPropagation()">${content}</div></div>`;
+  container.classList.remove('hidden');
+  if (isLocked) toggleOperateButtons(true);
+}
+function closeModal() { document.getElementById('modalContainer').classList.add('hidden'); currentStuId = null; }
+
+document.getElementById('heroSearchInput')?.addEventListener('input', () => { heroCurrentPage = 1; renderHero(); });
+document.getElementById('sortBy')?.addEventListener('change', () => { heroCurrentPage = 1; renderHero(); });
+document.getElementById('studentSearchInput')?.addEventListener('input', renderStudent);
+document.addEventListener('mousemove', resetLockTimer);
+document.addEventListener('click', resetLockTimer);
+document.addEventListener('keypress', resetLockTimer);
+</script>
+</body>
+</html>
